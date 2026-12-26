@@ -19,8 +19,8 @@ export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
-// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยของ CO และ SO2 ใช้ตามแอปเดิม
-// NO2 ยังไม่รู้หน่วย: แอปเดิมเป็น ppb แต่คู่มือตัววัดตระกูลเดียวกันละเอียดสุด 0.1 ppm
+// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยของก๊าซใช้ตามเว็บเก่า ผู้ใช้กำหนด 26 ธ.ค. 2569
+// ฝุ่นเป็น µg/m³ ตามคู่มือ SN-300BYH-M แม้เว็บเก่าเขียนว่า ppm
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -32,9 +32,9 @@ export const MEASURES = {
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2 },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
-  gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ค่าดิบ', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
-  gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
+  gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7 },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ppb', d: 0, id: 8 },
+  gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9 },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
   [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ NO2'], [9, 'ก๊าซ SO2'],
