@@ -3,10 +3,10 @@
 const DAY = 86400, TZ = 7 * 3600, SLOT = 300;
 const midnight = t => Math.floor((t + TZ) / DAY) * DAY - TZ;
 const SCENES = [
-  ['ok', 'ปกติ'], ['board', 'บอร์ดออฟไลน์'], ['head', 'หัววัดไม่ตอบ'], ['sensors', 'เซนเซอร์หาย 2 ตัว'],
-  ['glitch', 'อ่านพลาดรอบล่าสุด'], ['nostatus', 'ไม่ได้สถานะเซนเซอร์'], ['searching', 'หัววัดกำลังหาเซนเซอร์'],
-  ['reset', 'หัววัดเพิ่งรีสตาร์ท'], ['backfill', 'เน็ตหลุดแล้วส่งย้อนหลัง'], ['wait', 'บอร์ดเพิ่งกลับมา'], ['empty', 'รอข้อมูลรอบแรก'], ['never', 'บอร์ดยังไม่เคยติดต่อ'],
-  ['ask', 'บอร์ดแรกรออนุมัติ'], ['swap', 'เปลี่ยนบอร์ด รออนุมัติ'],
+  ['ok', 'ปกติ'], ['board', 'เกตเวย์ออฟไลน์'], ['head', 'สถานีตรวจวัดไม่ตอบ'], ['sensors', 'เซนเซอร์หาย 2 ตัว'],
+  ['glitch', 'อ่านพลาดรอบล่าสุด'], ['nostatus', 'ไม่ได้สถานะเซนเซอร์'], ['searching', 'สถานีตรวจวัดกำลังหาเซนเซอร์'],
+  ['reset', 'สถานีตรวจวัดเพิ่งรีสตาร์ท'], ['backfill', 'เน็ตหลุดแล้วส่งย้อนหลัง'], ['wait', 'เกตเวย์เพิ่งกลับมา'], ['empty', 'รอข้อมูลรอบแรก'], ['never', 'เกตเวย์ยังไม่เคยติดต่อ'],
+  ['ask', 'เกตเวย์แรกรออนุมัติ'], ['swap', 'เปลี่ยนเกตเวย์ รออนุมัติ'],
 ];
 const KEYS = ['temp', 'rh', 'kpa', 'noise', 'pm25', 'pm10', 'lux', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'];
 const NONE = Object.fromEntries([...KEYS, 'sensors', 'headUp', 'bus', 'mode', 'headFw', 'ages'].map(k => [k, null]));
@@ -24,7 +24,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
     drift = drift * 0.98 + (r() - 0.5) * 0.35;
     if (r() < (hour > 14 && hour < 19 ? 0.012 : 0.0015)) wet = Math.floor(n(4, 20));
     if (wet) { wet--; rain += n(0.1, 2.2, 1); }
-    if (Math.abs(back - 122) < 0.01) { rain = 0; boot = at - 40; }                     // 5 วันก่อน หัววัดรีสตาร์ท ตัวนับฝนเริ่มใหม่
+    if (Math.abs(back - 122) < 0.01) { rain = 0; boot = at - 40; }                     // 5 วันก่อน สถานีตรวจวัดรีสตาร์ท ตัวนับฝนเริ่มใหม่
     if (scene === 'reset' && Math.abs(back - 0.75) < 0.01) { rain = 0; boot = at - 130; }
     if (back > 9 * 24 + 2 && back < 9 * 24 + 9) continue;                               // 9 วันก่อน ไฟดับ 7 ชั่วโมง
     if ((scene === 'board' || scene === 'swap') && back < 5.2 || scene === 'wait' && back < 7.1 || ['empty', 'never', 'ask'].includes(scene)) continue;
@@ -34,7 +34,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       rh: +Math.min(99, 88 - 24 * sun + (wet ? 9 : 0) - drift * 4 + n(-1, 1, 1)).toFixed(1), kpa: null,
       noise: +(41 + 9 * sun + (wet ? 8 : 0) + n(-3, 4, 1) + (r() < 0.03 ? n(8, 22, 1) : 0)).toFixed(1),
       pm25: Math.max(2, Math.round(11 + 5 * Math.cos((hour - 7) / 12 * Math.PI) + drift * 6 + n(-2, 2, 1) - (wet ? 5 : 0))), pm10: 0,
-      lux: +(sun ** 1.4 * 800 * (wet ? 0.18 : n(0.75, 1, 2))).toFixed(2), wind: 0, dir: 0, rain: +rain.toFixed(2),
+      lux: Math.round(sun ** 1.4 * 98000 * (wet ? 0.18 : n(0.75, 1, 2))), wind: 0, dir: 0, rain: +rain.toFixed(2),
       gas7: Math.floor(n(4, 8)), gas8: Math.floor(n(14, 21)), gas9: Math.floor(n(2, 5)),
       sensors: 127, headUp: Math.floor(at - boot) % 65536, bus: 4800, mode: 1, headFw: 3, ages: [1, 1, 2, 2, 3, 3, 4],
     };
@@ -42,7 +42,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
     const sea = hour > 10 && hour < 19;                                                // กลางวันลมทะเล กลางคืนลมบก
     row.wind = +Math.max(0, (sea ? 2.4 + 2.2 * sun : 0.7) + n(-0.8, 1.1, 1)).toFixed(1);
     row.dir = ((sea ? 250 : 35) + Math.round(n(-38, 38)) + 360) % 360;
-    if (back > 3 * 24 && back < 3 * 24 + 3 || scene === 'head' && back < 2.2)          // หัววัดไม่ตอบ
+    if (back > 3 * 24 && back < 3 * 24 + 3 || scene === 'head' && back < 2.2)          // สถานีตรวจวัดไม่ตอบ
       Object.assign(row, NONE, { ok: false, msg: 'No reply', age: Math.round(((scene === 'head' && back < 2.2 ? 2.25 : 75.05) - back) * 3600) + 40 });
     if (scene === 'sensors' && back < 0.9) {
       const lost = Math.round((0.9 - back) * 3600) + 70;
@@ -105,7 +105,7 @@ export function history(rows, from, to, step, rain) {
   for (const r of rows) if (r.at >= from && r.at < to) cells[Math.floor((r.at - from) / step)].push(r);
   const out = { t0: from, step }, mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   for (const k of KEYS.filter(k => k !== 'dir' && k !== 'rain')) {
-    const v = cells.map(c => c.map(r => r[k]).filter(x => x != null)), d = { temp: 2, kpa: 2, wind: 2, lux: 2 }[k] ?? 1;
+    const v = cells.map(c => c.map(r => r[k]).filter(x => x != null)), d = { temp: 2, kpa: 2, wind: 2, lux: 0 }[k] ?? 1;
     out[k] = { avg: v.map(a => a.length ? +(k === 'noise' ? 10 * Math.log10(mean(a.map(x => 10 ** (x / 10)))) : mean(a)).toFixed(d) : null),
       lo: v.map(a => a.length ? Math.min(...a) : null), hi: v.map(a => a.length ? Math.max(...a) : null) };
   }
@@ -121,15 +121,15 @@ export function history(rows, from, to, step, rain) {
   return out;
 }
 
-const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (W/m2 ประมาณจาก lux หาร 122)',
-  'ความเร็วลม (คาดว่า m/s ยังไม่ยืนยัน)', 'ทิศลม (องศา)', 'ฝนสะสม (mm ยังไม่ยืนยัน)', 'ก๊าซ CO ID 7 (ppm ยังไม่ยืนยันหน่วย)', 'ก๊าซ NO2 ID 8 (ค่าดิบ ยังไม่ยืนยันหน่วย)', 'ก๊าซ SO2 ID 9 (ppm ยังไม่ยืนยันหน่วย)',
-  'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านหัววัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์บอร์ด', 'หัววัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดหัววัด', 'เฟิร์มแวร์หัววัด',
+const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
+  'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm ยังไม่ยืนยันหน่วย)', 'ก๊าซ NO2 ID 8 (ค่าดิบ ยังไม่ยืนยันหน่วย)', 'ก๊าซ SO2 ID 9 (ppm ยังไม่ยืนยันหน่วย)',
+  'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านสถานีตรวจวัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์เกตเวย์', 'สถานีตรวจวัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดสถานีตรวจวัด', 'เฟิร์มแวร์สถานีตรวจวัด',
   ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`)];
 export function csv(rows, from, to, head, mark = '') {
   const v = x => x == null ? '' : String(x), MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิม'];
   return (head ? '\uFEFF' + HEAD.join(',') + '\r\n' : '') + rows.filter(r => r.at >= from && r.at < to).map(r => [
     new Date((r.at + TZ) * 1000).toISOString().slice(0, 19).replace('T', ' '),
-    mark + (r.age == null || r.age > 60 ? 'หัววัดไม่ตอบ' : r.sensors == null ? 'ไม่มีสถานะหัววัด' : (r.sensors & 127) !== 127 ? 'เซนเซอร์ไม่ครบ' : 'ปกติ'),
+    mark + (r.age == null || r.age > 60 ? 'สถานีตรวจวัดไม่ตอบ' : r.sensors == null ? 'ไม่รู้สถานะเซนเซอร์' : (r.sensors & 127) !== 127 ? 'เซนเซอร์ไม่ครบ' : 'ปกติ'),
     ...['temp', 'rh', 'kpa', 'noise', 'pm25', 'pm10', 'lux', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'].map(k => v(r[k])),
     r.sensors == null ? '' : [1, 2, 3, 4, 7, 8, 9].filter((_, i) => !(r.sensors >> i & 1)).join(' '),
     '"' + v(r.msg).replaceAll('"', '""') + '"', v(r.age), v(r.rssi), v(r.fw), v(r.headUp), v(r.bus), r.mode == null ? '' : MODE[r.mode] ?? v(r.mode), v(r.headFw),

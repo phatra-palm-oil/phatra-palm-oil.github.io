@@ -19,8 +19,7 @@ export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
-// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
-// แสง: หัววัดส่งเป็น lux หาร 122 เป็น W/m² โดยประมาณ (แสงแดด 1,000 W/m² ราว 122,000 lux) หน่วยของแสง CO และ SO2 ใช้ตามแอปเดิม
+// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยของ CO และ SO2 ใช้ตามแอปเดิม
 // NO2 ยังไม่รู้หน่วย: แอปเดิมเป็น ppb แต่คู่มือตัววัดตระกูลเดียวกันละเอียดสุด 0.1 ppm
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
@@ -28,11 +27,11 @@ export const MEASURES = {
   pm25:  { name: 'ฝุ่น PM2.5', unit: 'µg/m³', d: 0, id: 1 },
   pm10:  { name: 'ฝุ่น PM10', unit: 'µg/m³', d: 0, id: 1 },
   noise: { name: 'เสียง', unit: 'dB', d: 1, id: 1 },
-  lux:   { name: 'แสง', unit: 'W/m²', d: 1, id: 1, div: 122 },
+  lux:   { name: 'แสง', unit: 'lux', d: 0, id: 1 },
   kpa:   { name: 'ความกดอากาศ', unit: 'kPa', d: 1, id: 1 },
-  wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2, guess: true },
+  wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2 },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
-  rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4, guess: true },
+  rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
   gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
   gas8:  { name: 'ก๊าซ NO2', unit: 'ค่าดิบ', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
   gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
@@ -48,12 +47,12 @@ export const num = (v, d = 0) => v == null ? '–' : (+v).toLocaleString('en-US'
 export function headMessage(msg) {
   if (!msg) return 'ไม่มีข้อความ';
   if (msg === 'OK') return 'อ่านได้ปกติ';
-  if (msg === 'No reply') return 'ไม่มีคำตอบจากหัววัด';
+  if (msg === 'No reply') return 'ไม่มีคำตอบจากสถานีตรวจวัด';
   if (msg === 'Reading...') return 'กำลังอ่านครั้งแรก';
   if (msg === 'DTU 9600 OK') return 'DTU อยู่ในโหมดตั้งค่า กดปุ่ม Mode ที่ DTU จนไฟ M1/M0 ดับทั้งคู่';
-  if (msg === 'DTU set failed') return 'ตั้งค่า DTU ไม่สำเร็จ บอร์ดจะลองใหม่เอง';
+  if (msg === 'DTU set failed') return 'ตั้งค่า DTU ไม่สำเร็จ เกตเวย์จะลองใหม่เอง';
   if (msg.startsWith('Bad data')) return `ได้ข้อมูลแต่อ่านไม่ออก (${msg.slice(9)}) ตรวจ baud rate และสาย A/B`;
-  if (msg.startsWith('Exception')) return `หัววัดตอบว่าคำสั่งผิด (${msg})`;
+  if (msg.startsWith('Exception')) return `สถานีตรวจวัดตอบว่าคำสั่งผิด (${msg})`;
   return msg;
 }
 
@@ -78,9 +77,9 @@ export function ago(s) {
 }
 
 // ---------- ตัดสินสถานะ ----------
-export const SLOT = 300;                         // บอร์ดส่งทุก 5 นาที
+export const SLOT = 300;                         // เกตเวย์ส่งทุก 5 นาที
 const LATE = 3 * SLOT + 60;                      // ขาด 3 รอบ = ออฟไลน์
-export const STALE = 60;                         // ค่าอายุเกิน 60 วินาทีตอนบอร์ดเก็บ = หัววัดไม่ตอบ
+export const STALE = 60;                         // ค่าอายุเกิน 60 วินาทีตอนเกตเวย์เก็บ = สถานีตรวจวัดไม่ตอบ
 export function judge(d, now) {
   const last = d.last, seen = Math.max(d.seen || 0, last ? last.saved || last.at : 0);
   const s = { seen, board: 'none', head: 'unknown', sensors: SENSORS.map(() => 'unknown'), fresh: false, lost: [] };
@@ -101,7 +100,7 @@ export function reading(d, state, key) {
   const last = d.last, was = d.was && d.was[key];
   if (state.fresh && last[key] != null) return { v: last[key], at: last.at, now: true };
   if (was) return { v: was[0], at: was[1], now: false };
-  return { v: null, none: key === 'kpa' && state.fresh && last.temp != null };       // หัววัดรุ่นนี้ไม่มีเซนเซอร์
+  return { v: null, none: key === 'kpa' && state.fresh && last.temp != null };       // สถานีตรวจวัดรุ่นนี้ไม่มีเซนเซอร์
 }
 
 // ---------- ล็อกอิน (Supabase Auth) ----------
@@ -169,21 +168,11 @@ const rpc = (name, args = {}) => call('/rest/v1/rpc/' + name, { method: 'POST', 
 const iso = t => new Date(t * 1000).toISOString();
 
 // ---------- อ่านข้อมูล ----------
-const lux = v => v == null ? null : v / MEASURES.lux.div;
 const live = {
-  latest: async () => {
-    const d = await rpc('latest');
-    if (d.last) d.last.lux = lux(d.last.lux);
-    if (d.was && d.was.lux) d.was.lux[0] = lux(d.was.lux[0]);
-    return d;
-  },
-  history: async (from, to, step, rain) => {
-    const d = await rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' });
-    for (const k in d.lux) d.lux[k] = d.lux[k].map(lux);
-    return d;
-  },
+  latest: () => rpc('latest'),
+  history: (from, to, step, rain) => rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' }),
   rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=*&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
-    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved), lux: lux(r.lux) })),
+    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved) })),
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
 };
 export const api = demoName != null ? (await import('./demo.js')).makeDemo(demoName) : live;

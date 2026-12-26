@@ -6,8 +6,8 @@ const WEEK = ['อาทิตย์', 'จันทร์', 'อังคาร
 let from, to, oldest = null, busy = 0;
 
 function state(r) {
-  if (r.age == null || r.age > STALE) return ['bad', 'หัววัดไม่ตอบ'];
-  if (r.sensors == null) return ['warn', 'ไม่มีสถานะหัววัด'];
+  if (r.age == null || r.age > STALE) return ['bad', 'สถานีตรวจวัดไม่ตอบ'];
+  if (r.sensors == null) return ['warn', 'ไม่รู้สถานะเซนเซอร์'];
   const lost = SENSORS.filter((_, i) => !(r.sensors >> i & 1)).map(x => x[0]);
   if (lost.length) return ['warn', 'ไม่ตอบ ID ' + lost.join(' ')];
   return r.ok ? ['good', 'ปกติ'] : ['good', 'ปกติ (รอบล่าสุดพลาด)'];
@@ -95,7 +95,7 @@ if (gate()) {
   $('from').onchange = $('to').onchange = () => show();
   $('head').append(h('th', { scope: 'col' }, 'เวลา'), h('th', { scope: 'col', class: 'st' }, 'สถานะ'),
     ...COLS.map(c => { const m = MEASURES[c]; return h('th', { scope: 'col' }, m.name.replace('ฝุ่น ', ''), h('small', {}, m.unit), m.guess ? h('small', {}, m.tag || 'ยังไม่ยืนยัน') : null); }),
-    h('th', { scope: 'col', class: 'st' }, 'ผลการอ่านหัววัด'), h('th', { scope: 'col' }, 'อายุค่า', h('small', {}, 'วินาที')), h('th', { scope: 'col' }, 'WiFi', h('small', {}, 'dBm')));
+    h('th', { scope: 'col', class: 'st' }, 'ผลการอ่านสถานีตรวจวัด'), h('th', { scope: 'col' }, 'อายุค่า', h('small', {}, 'วินาที')), h('th', { scope: 'col' }, 'WiFi', h('small', {}, 'dBm')));
   $('more').onclick = () => show(true);
   $('csv').onclick = download;
   show();
