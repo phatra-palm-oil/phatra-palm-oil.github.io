@@ -81,7 +81,7 @@ function rain(s, t) {
 }
 function gas(s, t) {
   const g = ['gas7', 'gas8', 'gas9'].map(k => [MEASURES[k], reading(data, s, k)]), old = g.map(x => x[1]).find(r => !r.now);
-  return h('div', { class: 'cell gas' + (g.some(x => x[1].now) ? '' : ' stale') }, h('h3', {}, 'ก๊าซ ค่าดิบ', TAG()),
+  return h('div', { class: 'cell gas' + (g.some(x => x[1].now) ? '' : ' stale') }, h('h3', {}, 'ก๊าซ ค่าดิบ', TAG(MEASURES.gas7.tag)),
     h('dl', {}, g.map(([m, r]) => h('div', { class: r.now ? '' : 'dim' }, h('dt', {}, m.name.replace('ก๊าซ ', '')), h('dd', {}, num(r.v))))), old ? oldNote(old, t) : null);
 }
 
