@@ -19,21 +19,22 @@ export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
-// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
+// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
+// แสง: หัววัดส่งเป็น lux หาร 100 เป็น W/m² โดยประมาณ หน่วยของแสงและก๊าซใช้ตามแอปเดิม (pfacdatamonitor)
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
   pm25:  { name: 'ฝุ่น PM2.5', unit: 'µg/m³', d: 0, id: 1 },
   pm10:  { name: 'ฝุ่น PM10', unit: 'µg/m³', d: 0, id: 1 },
   noise: { name: 'เสียง', unit: 'dB', d: 1, id: 1 },
-  lux:   { name: 'แสง', unit: 'lux', d: 1, id: 1, div: 100 },
+  lux:   { name: 'แสง', unit: 'W/m²', d: 1, id: 1, div: 100 },
   kpa:   { name: 'ความกดอากาศ', unit: 'kPa', d: 1, id: 1 },
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2, guess: true },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
-  gas7:  { name: 'ก๊าซ CO', unit: 'ค่าดิบ', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ค่าดิบ', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
-  gas9:  { name: 'ก๊าซ SO2', unit: 'ค่าดิบ', d: 0, id: 9, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
+  gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ppb', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
+  gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
   [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ NO2'], [9, 'ก๊าซ SO2'],
