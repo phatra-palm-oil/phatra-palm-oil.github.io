@@ -60,8 +60,17 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
 }
 
 // ฝนของแต่ละช่วงจากผลต่างของค่าสะสม ค่าลดลง = ตัวนับเริ่มใหม่ คืน Map เวลาเริ่มช่วง -> [mm, mm ที่ไม่รู้เวลา]
+// แต่ถ้าโผล่เป็น 0 แล้วกลับมาไม่ต่ำกว่าเดิม = อ่านพลาด ใช้ค่าเดิมแทน ไม่งั้นค่าทั้งก้อนถูกบวกซ้ำ
 export function rainBins(rows, from, to, bin) {
-  const x = rows.filter(r => r.rain != null && r.at <= to), out = new Map();
+  const all = rows.filter(r => r.rain != null).map(r => ({ at: r.at, rain: r.rain })), out = new Map();
+  for (let i = 0, prev = 0; i < all.length; i++) {
+    if (all[i].rain) { prev = all[i].rain; continue; }
+    let j = i;
+    while (j < all.length && !all[j].rain) j++;
+    if (j < all.length && all[j].rain >= prev) for (let k = i; k < j; k++) all[k].rain = prev;
+    i = j - 1;
+  }
+  const x = all.filter(r => r.at <= to);
   let first = x.length;
   while (first && x[first - 1].at > from) first--;
   for (let i = Math.max(1, first); i < x.length; i++) {
@@ -113,7 +122,7 @@ export function history(rows, from, to, step, rain) {
 }
 
 const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (W/m2 ประมาณจาก lux หาร 122)',
-  'ความเร็วลม (คาดว่า m/s ยังไม่ยืนยัน)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm ยังไม่ยืนยันหน่วย)', 'ก๊าซ NO2 ID 8 (ppb ยังไม่ยืนยันหน่วย)', 'ก๊าซ SO2 ID 9 (ppm ยังไม่ยืนยันหน่วย)',
+  'ความเร็วลม (คาดว่า m/s ยังไม่ยืนยัน)', 'ทิศลม (องศา)', 'ฝนสะสม (mm ยังไม่ยืนยัน)', 'ก๊าซ CO ID 7 (ppm ยังไม่ยืนยันหน่วย)', 'ก๊าซ NO2 ID 8 (ค่าดิบ ยังไม่ยืนยันหน่วย)', 'ก๊าซ SO2 ID 9 (ppm ยังไม่ยืนยันหน่วย)',
   'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านหัววัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์บอร์ด', 'หัววัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดหัววัด', 'เฟิร์มแวร์หัววัด',
   ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`)];
 export function csv(rows, from, to, head, mark = '') {

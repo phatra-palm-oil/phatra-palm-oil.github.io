@@ -20,7 +20,8 @@ export const $ = id => document.getElementById(id);
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
 // div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
-// แสง: หัววัดส่งเป็น lux หาร 122 เป็น W/m² โดยประมาณ (แสงแดด 1,000 W/m² ราว 122,000 lux) หน่วยของแสงและก๊าซใช้ตามแอปเดิม
+// แสง: หัววัดส่งเป็น lux หาร 122 เป็น W/m² โดยประมาณ (แสงแดด 1,000 W/m² ราว 122,000 lux) หน่วยของแสง CO และ SO2 ใช้ตามแอปเดิม
+// NO2 ยังไม่รู้หน่วย: แอปเดิมเป็น ppb แต่คู่มือตัววัดตระกูลเดียวกันละเอียดสุด 0.1 ppm
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -31,9 +32,9 @@ export const MEASURES = {
   kpa:   { name: 'ความกดอากาศ', unit: 'kPa', d: 1, id: 1 },
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2, guess: true },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
-  rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
+  rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4, guess: true },
   gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ppb', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ค่าดิบ', d: 0, id: 8, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
   gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages

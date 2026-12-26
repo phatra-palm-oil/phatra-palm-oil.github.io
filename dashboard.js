@@ -74,7 +74,7 @@ function wind(s, t) {
 }
 function rain(s, t) {
   const r = reading(data, s, 'rain'), until = r.now || r.v == null ? '' : ` ถึง ${stamp(r.at, t)}`;
-  return h('div', { class: 'cell wide' + (r.now ? '' : ' stale') }, h('h3', {}, 'ฝนวันนี้' + until),
+  return h('div', { class: 'cell wide' + (r.now ? '' : ' stale') }, h('h3', {}, 'ฝนวันนี้' + until, TAG()),
     h('p', { class: 'big' }, num(data.rainDay, 1), data.rainDay == null ? null : h('small', {}, 'mm')),
     h('p', {}, `1 ชั่วโมงล่าสุด ${data.rain1h == null ? 'ไม่มีข้อมูล' : num(data.rain1h, 1) + ' mm'}`),
     oldNote(r, t) || h('p', { class: 'sub' }, `ตัวนับสะสม ${num(r.v, 2)} mm`));
@@ -123,7 +123,7 @@ function draw(hist, r, t) {
     const m = MEASURES[key] || {}, c = charts[key] ||= (() => { const x = new Chart(); $('charts').append(x.el); return x; })();
     if (key === 'rain') {
       const lost = hist.rainLost;
-      c.set({ ...p, title: r.rain < 86400 ? 'ฝนรายชั่วโมง' : 'ฝนรายวัน', t0: hist.t0, step: hist.rain.step, until, sim: demoName != null, series: [{ name: 'ฝน', color: 'c1', avg: hist.rain.mm }],
+      c.set({ ...p, title: r.rain < 86400 ? 'ฝนรายชั่วโมง' : 'ฝนรายวัน', tag: 'ยังไม่ยืนยัน', t0: hist.t0, step: hist.rain.step, until, sim: demoName != null, series: [{ name: 'ฝน', color: 'c1', avg: hist.rain.mm }],
         note: lost ? `มีฝนเพิ่มอีก ${num(lost, 1)} mm ช่วงที่ข้อมูลขาด ไม่รู้ว่าตกเมื่อไร จึงไม่อยู่ในกราฟ` : '' });
       continue;
     }
