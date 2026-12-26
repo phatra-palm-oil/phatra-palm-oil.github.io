@@ -41,6 +41,7 @@ nav a:hover, nav button:hover { color: var(--lagoon-ink); }
 .chain { display: grid; grid-template-columns: auto minmax(min-content, 1fr) auto minmax(min-content, 1fr) auto minmax(min-content, 1fr) auto; max-width: 640px; margin-top: 20px; list-style: none; font-size: .8125rem; line-height: 1.35; }
 .chain .node { display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--lagoon-dim); }
 .chain .node b { margin-top: 6px; color: var(--lagoon-ink); font-weight: 500; }
+.chain .node > :not(.art) { display: flex; justify-content: center; width: 0; white-space: nowrap; }   /* ชื่อยาวแค่ไหนก็ไม่ดันเส้นให้สั้นลง */
 .node .art { display: grid; place-content: center; height: 44px; }
 .node svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .node.on, .link.on { color: var(--ok); } .node.off, .link.off { color: var(--bad); } .node.part { color: var(--warn); } .node.wait { color: var(--warn); }
@@ -60,6 +61,7 @@ nav a:hover, nav button:hover { color: var(--lagoon-ink); }
 .link.on:nth-child(4)::after { animation-delay: .5s; } .link.on:nth-child(6)::after { animation-delay: 1s; }
 @keyframes flow { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 40% { left: calc(100% - 8px); opacity: 1; } 48%, 100% { left: calc(100% - 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .link.on::after { display: none; } }
+@media (max-width: 345px) { .sensors .art { grid-template-columns: repeat(4, 16px); gap: 2px; } .node svg { width: 36px; height: 36px; } .link { margin-inline: 2px; } }
 
 /* ค่าล่าสุด */
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
