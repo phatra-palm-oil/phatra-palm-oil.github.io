@@ -94,7 +94,7 @@ if (gate()) {
   $('from').value = $('to').value = $('from').max = $('to').max = today;
   $('from').onchange = $('to').onchange = () => show();
   $('head').append(h('th', { scope: 'col' }, 'เวลา'), h('th', { scope: 'col', class: 'st' }, 'สถานะ'),
-    ...COLS.map(c => { const m = MEASURES[c]; return h('th', { scope: 'col' }, m.name.replace('ฝุ่น ', ''), h('small', {}, m.unit), m.guess ? h('small', {}, 'ยังไม่ยืนยัน') : null); }),
+    ...COLS.map(c => { const m = MEASURES[c]; return h('th', { scope: 'col' }, m.name.replace('ฝุ่น ', ''), h('small', {}, m.unit), m.guess ? h('small', {}, m.tag || 'ยังไม่ยืนยัน') : null); }),
     h('th', { scope: 'col', class: 'st' }, 'ผลการอ่านหัววัด'), h('th', { scope: 'col' }, 'อายุค่า', h('small', {}, 'วินาที')), h('th', { scope: 'col' }, 'WiFi', h('small', {}, 'dBm')));
   $('more').onclick = () => show(true);
   $('csv').onclick = download;

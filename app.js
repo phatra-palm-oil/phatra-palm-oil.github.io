@@ -18,24 +18,25 @@ export function h(tag, attrs = {}, ...kids) {
 export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
-// d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง
+// d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
+// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
   pm25:  { name: 'ฝุ่น PM2.5', unit: 'µg/m³', d: 0, id: 1 },
   pm10:  { name: 'ฝุ่น PM10', unit: 'µg/m³', d: 0, id: 1 },
   noise: { name: 'เสียง', unit: 'dB', d: 1, id: 1 },
-  lux:   { name: 'แสง', unit: 'lux', d: 0, id: 1 },
+  lux:   { name: 'แสง', unit: 'lux', d: 1, id: 1, div: 100 },
   kpa:   { name: 'ความกดอากาศ', unit: 'kPa', d: 1, id: 1 },
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2, guess: true },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
-  gas7:  { name: 'ก๊าซ ID 7', unit: 'ค่าดิบ', d: 0, id: 7, guess: true },
+  gas7:  { name: 'ก๊าซ CO', unit: 'ค่าดิบ', d: 0, id: 7, guess: true, tag: 'ยังไม่ยืนยันหน่วย' },
   gas8:  { name: 'ก๊าซ ID 8', unit: 'ค่าดิบ', d: 0, id: 8, guess: true },
   gas9:  { name: 'ก๊าซ ID 9', unit: 'ค่าดิบ', d: 0, id: 9, guess: true },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
-  [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ'], [8, 'ก๊าซ'], [9, 'ก๊าซ'],
+  [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ'], [9, 'ก๊าซ'],
 ];
 export const HEAD_MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิมอย่างเดียว'];
 const COMPASS = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
@@ -166,11 +167,21 @@ const rpc = (name, args = {}) => call('/rest/v1/rpc/' + name, { method: 'POST', 
 const iso = t => new Date(t * 1000).toISOString();
 
 // ---------- อ่านข้อมูล ----------
+const lux = v => v == null ? null : v / MEASURES.lux.div;
 const live = {
-  latest: () => rpc('latest'),
-  history: (from, to, step, rain) => rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' }),
+  latest: async () => {
+    const d = await rpc('latest');
+    if (d.last) d.last.lux = lux(d.last.lux);
+    if (d.was && d.was.lux) d.was.lux[0] = lux(d.was.lux[0]);
+    return d;
+  },
+  history: async (from, to, step, rain) => {
+    const d = await rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' });
+    for (const k in d.lux) d.lux[k] = d.lux[k].map(lux);
+    return d;
+  },
   rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=*&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
-    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved) })),
+    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved), lux: lux(r.lux) })),
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
 };
 export const api = demoName != null ? (await import('./demo.js')).makeDemo(demoName) : live;

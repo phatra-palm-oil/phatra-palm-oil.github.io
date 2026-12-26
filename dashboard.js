@@ -51,7 +51,7 @@ function verdict(s, t) {                         // [หัวข้อ, เว�
 }
 
 // ---------- ค่าล่าสุด ----------
-const TAG = () => h('span', { class: 'tag' }, 'ยังไม่ยืนยัน');
+const TAG = (text = 'ยังไม่ยืนยัน') => h('span', { class: 'tag' }, text);
 function range24(key, d) {
   const s = day && day[key], v = s && s.lo ? [...s.lo, ...s.hi].filter(x => x != null) : [];
   return v.length ? `24 ชม. ${num(Math.min(...v), d)}–${num(Math.max(...v), d)}` : '';
@@ -60,7 +60,7 @@ const oldNote = (r, t) => r.v == null ? h('p', { class: 'old' }, r.none ? 'ห�
   : r.now ? null : h('p', { class: 'old' }, `ค่าเก่า วัดได้ ${stamp(r.at, t)}`);
 function cell(key, s, t) {
   const m = MEASURES[key], r = reading(data, s, key);
-  return h('div', { class: 'cell' + (r.now ? '' : ' stale') }, h('h3', {}, m.name, m.guess ? TAG() : null),
+  return h('div', { class: 'cell' + (r.now ? '' : ' stale') }, h('h3', {}, m.name, m.guess ? TAG(m.tag) : null),
     h('p', { class: 'big' }, num(r.v, m.d), r.v == null ? null : h('small', {}, m.unit)), oldNote(r, t) || h('p', { class: 'sub' }, range24(key, m.d)));
 }
 function wind(s, t) {
@@ -82,7 +82,7 @@ function rain(s, t) {
 function gas(s, t) {
   const g = ['gas7', 'gas8', 'gas9'].map(k => [MEASURES[k], reading(data, s, k)]), old = g.map(x => x[1]).find(r => !r.now);
   return h('div', { class: 'cell gas' + (g.some(x => x[1].now) ? '' : ' stale') }, h('h3', {}, 'ก๊าซ ค่าดิบ', TAG()),
-    h('dl', {}, g.map(([m, r]) => h('div', { class: r.now ? '' : 'dim' }, h('dt', {}, 'ID ' + m.id), h('dd', {}, num(r.v))))), old ? oldNote(old, t) : null);
+    h('dl', {}, g.map(([m, r]) => h('div', { class: r.now ? '' : 'dim' }, h('dt', {}, m.name.replace('ก๊าซ ', '')), h('dd', {}, num(r.v))))), old ? oldNote(old, t) : null);
 }
 
 // ---------- อุปกรณ์ ----------
@@ -115,7 +115,7 @@ const charts = {};
 const PLAN = [
   ['temp', { d: 1, least: 2 }], ['rh', { d: 1, least: 4, cap: 100 }], ['pm', { title: 'ฝุ่น', unit: 'µg/m³', d: 0, zero: true, least: 10, keys: ['pm25', 'pm10'] }],
   ['rain', { kind: 'bars', unit: 'mm', d: 1, zero: true, least: 2 }], ['wind', { d: 1, zero: true, least: 2 }], ['dir', { kind: 'dots', unit: '' }],
-  ['noise', { d: 1, least: 4 }], ['lux', { d: 0, zero: true, least: 100 }], ['kpa', { d: 1, least: 0.6 }], ['gas7', { d: 0, zero: true, least: 5 }], ['gas8', { d: 0, zero: true, least: 5 }], ['gas9', { d: 0, zero: true, least: 5 }],
+  ['noise', { d: 1, least: 4 }], ['lux', { d: 1, zero: true, least: 10 }], ['kpa', { d: 1, least: 0.6 }], ['gas7', { d: 0, zero: true, least: 5 }], ['gas8', { d: 0, zero: true, least: 5 }], ['gas9', { d: 0, zero: true, least: 5 }],
 ];
 function draw(hist, r, t) {
   const until = Math.min(t - SLOT - 60, hist.t0 + 1e9), coarse = r.step > SLOT;
@@ -131,7 +131,7 @@ function draw(hist, r, t) {
     c.el.hidden = key === 'kpa' && series[0].avg.every(v => v == null);                // หัววัดรุ่นนี้ไม่มีเซนเซอร์ความกดอากาศ
     c.el.classList.toggle('third', key.startsWith('gas'));
     c.el.classList.toggle('full', key === 'kpa');
-    c.set({ title: m.name, unit: m.unit, known: key === 'dir' ? hist.wind.avg : null, tag: m.guess ? 'ยังไม่ยืนยัน' : '', ...p, t0: hist.t0, step: hist.step, until, series, sim: demoName != null });
+    c.set({ title: m.name, unit: m.unit, known: key === 'dir' ? hist.wind.avg : null, tag: m.guess ? m.tag || 'ยังไม่ยืนยัน' : '', ...p, t0: hist.t0, step: hist.step, until, series, sim: demoName != null });
   }
   $('how').textContent = coarse ? `เส้นคือค่าเฉลี่ยทุก ${r.step / 3600} ชั่วโมง แถบจางคือค่าต่ำสุดถึงสูงสุด ทิศลมเฉลี่ยแบบเวกเตอร์ เสียงเฉลี่ยแบบพลังงาน แถบเทาคือไม่มีข้อมูล`
     : 'ค่าทุก 5 นาที แถบเทาคือไม่มีข้อมูล';
