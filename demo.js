@@ -34,7 +34,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       rh: +Math.min(99, 88 - 24 * sun + (wet ? 9 : 0) - drift * 4 + n(-1, 1, 1)).toFixed(1), kpa: null,
       noise: +(41 + 9 * sun + (wet ? 8 : 0) + n(-3, 4, 1) + (r() < 0.03 ? n(8, 22, 1) : 0)).toFixed(1),
       pm25: Math.max(2, Math.round(11 + 5 * Math.cos((hour - 7) / 12 * Math.PI) + drift * 6 + n(-2, 2, 1) - (wet ? 5 : 0))), pm10: 0,
-      lux: +(sun ** 1.4 * 980 * (wet ? 0.18 : n(0.75, 1, 2))).toFixed(2), wind: 0, dir: 0, rain: +rain.toFixed(2),
+      lux: +(sun ** 1.4 * 800 * (wet ? 0.18 : n(0.75, 1, 2))).toFixed(2), wind: 0, dir: 0, rain: +rain.toFixed(2),
       gas7: Math.floor(n(4, 8)), gas8: Math.floor(n(14, 21)), gas9: Math.floor(n(2, 5)),
       sensors: 127, headUp: Math.floor(at - boot) % 65536, bus: 4800, mode: 1, headFw: 3, ages: [1, 1, 2, 2, 3, 3, 4],
     };
@@ -112,7 +112,7 @@ export function history(rows, from, to, step, rain) {
   return out;
 }
 
-const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (W/m2 ประมาณจาก lux หาร 100)',
+const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (W/m2 ประมาณจาก lux หาร 122)',
   'ความเร็วลม (คาดว่า m/s ยังไม่ยืนยัน)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm ยังไม่ยืนยันหน่วย)', 'ก๊าซ NO2 ID 8 (ppb ยังไม่ยืนยันหน่วย)', 'ก๊าซ SO2 ID 9 (ppm ยังไม่ยืนยันหน่วย)',
   'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านหัววัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์บอร์ด', 'หัววัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดหัววัด', 'เฟิร์มแวร์หัววัด',
   ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`)];

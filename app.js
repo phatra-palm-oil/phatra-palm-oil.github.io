@@ -20,14 +20,14 @@ export const $ = id => document.getElementById(id);
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
 // div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าจากหัววัดไว้ ถ้าเปลี่ยนต้องแก้ใน public.log_csv (CSV) ให้ตรงกัน
-// แสง: หัววัดส่งเป็น lux หาร 100 เป็น W/m² โดยประมาณ หน่วยของแสงและก๊าซใช้ตามแอปเดิม (pfacdatamonitor)
+// แสง: หัววัดส่งเป็น lux หาร 122 เป็น W/m² โดยประมาณ (แสงแดด 1,000 W/m² ราว 122,000 lux) หน่วยของแสงและก๊าซใช้ตามแอปเดิม
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
   pm25:  { name: 'ฝุ่น PM2.5', unit: 'µg/m³', d: 0, id: 1 },
   pm10:  { name: 'ฝุ่น PM10', unit: 'µg/m³', d: 0, id: 1 },
   noise: { name: 'เสียง', unit: 'dB', d: 1, id: 1 },
-  lux:   { name: 'แสง', unit: 'W/m²', d: 1, id: 1, div: 100 },
+  lux:   { name: 'แสง', unit: 'W/m²', d: 1, id: 1, div: 122 },
   kpa:   { name: 'ความกดอากาศ', unit: 'kPa', d: 1, id: 1 },
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2, guess: true },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
