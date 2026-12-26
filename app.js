@@ -19,8 +19,8 @@ export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
-// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยของก๊าซใช้ตามเว็บเก่า ผู้ใช้กำหนด 26 ธ.ค. 2569
-// ฝุ่นเป็น µg/m³ ตามคู่มือ SN-300BYH-M แม้เว็บเก่าเขียนว่า ppm
+// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยใช้ตามคู่มือของเซนเซอร์ ไม่ใช่ตามเว็บเก่า
+// ฝุ่นเป็น µg/m³ (SN-300BYH-M) ก๊าซเป็น ppm ทุกตัว (ตระกูล VMS-3002) NO2 กับ SO2 รุ่น 2000P ส่งค่าจริง ถ้าป้ายเป็น 20P ต้องหาร 10
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -33,7 +33,7 @@ export const MEASURES = {
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
   gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7 },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ppb', d: 0, id: 8 },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ppm', d: 0, id: 8 },
   gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9 },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages

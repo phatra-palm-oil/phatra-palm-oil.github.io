@@ -35,7 +35,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       noise: +(41 + 9 * sun + (wet ? 8 : 0) + n(-3, 4, 1) + (r() < 0.03 ? n(8, 22, 1) : 0)).toFixed(1),
       pm25: Math.max(2, Math.round(11 + 5 * Math.cos((hour - 7) / 12 * Math.PI) + drift * 6 + n(-2, 2, 1) - (wet ? 5 : 0))), pm10: 0,
       lux: Math.round(sun ** 1.4 * 98000 * (wet ? 0.18 : n(0.75, 1, 2))), wind: 0, dir: 0, rain: +rain.toFixed(2),
-      gas7: Math.floor(n(4, 8)), gas8: Math.floor(n(14, 21)), gas9: Math.floor(n(2, 5)),
+      gas7: Math.floor(n(4, 8)), gas8: Math.floor(n(5, 8)), gas9: Math.floor(n(2, 5)),
       sensors: 127, headUp: Math.floor(at - boot) % 65536, bus: 4800, mode: 1, headFw: 3, ages: [1, 1, 2, 2, 3, 3, 4],
     };
     row.pm10 = row.pm25 + Math.floor(n(6, 16));
@@ -122,7 +122,7 @@ export function history(rows, from, to, step, rain) {
 }
 
 const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
-  'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm)', 'ก๊าซ NO2 ID 8 (ppb)', 'ก๊าซ SO2 ID 9 (ppm)',
+  'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm)', 'ก๊าซ NO2 ID 8 (ppm)', 'ก๊าซ SO2 ID 9 (ppm)',
   'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านสถานีตรวจวัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์เกตเวย์', 'สถานีตรวจวัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดสถานีตรวจวัด', 'เฟิร์มแวร์สถานีตรวจวัด',
   ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`)];
 export function csv(rows, from, to, head, mark = '') {
