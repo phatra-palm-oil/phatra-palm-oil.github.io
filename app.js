@@ -139,9 +139,58 @@ async function request(path, options = {}, bearer) {
 const keep = (s, email) => save({ access: s.access_token, refresh: s.refresh_token, until: Date.now() / 1000 + s.expires_in, email,
   viewer: !!(s.user && s.user.app_metadata && s.user.app_metadata.viewer) });          // ฐานข้อมูลตรวจสิทธิ์เองอีกชั้น ตรงนี้ใช้เลือกข้อความเท่านั้น
 
-export async function login(email, password) {
+// ตำแหน่งของคนที่ล็อกอิน: มือถือและแท็บเล็ตต้องเปิด GPS ไม่งั้นเข้าสู่ระบบไม่ได้ คอมพิวเตอร์และทีวีใช้เท่าที่เบราว์เซอร์ให้ ถ้าไม่ให้ เซิร์ฟเวอร์หาพื้นที่จาก IP
+// เบราว์เซอร์บอกแค่พิกัดกับความคลาดเคลื่อน ไม่บอกว่ามาจากชิป GPS หรือ Wi-Fi จึงตัดสินที่ความคลาดเคลื่อน ปิดตำแหน่งแบบแม่นยำไว้จะคลาดเคลื่อนเป็นกิโลเมตร
+const UA = navigator.userAgent, TOUCH = navigator.maxTouchPoints > 0;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && TOUCH);                                   // iPad แจ้งตัวเองว่าเป็น Mac
+const HANDHELD = IOS || (/Android/.test(UA) ? TOUCH && !/\bTV\b/.test(UA) : /X11; Linux/.test(UA) && matchMedia('(pointer: coarse)').matches);      // Android ที่เปิดแบบเว็บเดสก์ท็อปแจ้งว่าเป็น Linux
+const IN_APP = /\bLine\//.test(UA) ? 'LINE' : /FBA[NV]/.test(UA) ? 'Facebook' : /Instagram/.test(UA) ? 'Instagram' : '';      // เบราว์เซอร์ในแอปแชตมักไม่ให้ตำแหน่งกับเว็บ
+const NEAR = 500;                                // เมตร ต้องตรงกับ public.web_checkin
+class NoSpot extends Error {
+  constructor(why, acc) { super(why); this.why = why; this.acc = acc; }      // why: denied = ไม่อนุญาต, rough = หยาบเกิน, lost = หาไม่ได้
+}
+let spot = null;                                 // ใช้ซ้ำใน 2 นาที เผื่อพิมพ์รหัสผ่านผิด จะได้ไม่ต้องรอหาตำแหน่งใหม่
+async function locate() {
+  if (spot && Date.now() - spot.when < 120000) return spot.at;
+  const at = await new Promise((done, fail) => {
+    const geo = navigator.geolocation;
+    let best = null, good = false, off = false, timer, id;
+    const stop = why => {
+      clearTimeout(timer);
+      if (geo) geo.clearWatch(id);
+      if (best && (best.accuracy <= NEAR || !HANDHELD)) done({ p_lat: best.latitude, p_lon: best.longitude, p_acc: best.accuracy });
+      else if (!HANDHELD) done({});
+      else fail(new NoSpot(best ? 'rough' : why, best && best.accuracy));
+    };
+    const within = seconds => { clearTimeout(timer); timer = setTimeout(stop, seconds * 1000, 'lost'); };
+    if (!geo) return stop('lost');
+    within(!HANDHELD ? 15 : IN_APP ? 20 : 60);   // รวมเวลาที่รอคนกดอนุญาต
+    id = geo.watchPosition(p => {
+      const first = !best;
+      if (first || p.coords.accuracy < best.accuracy) best = p.coords;
+      if (!HANDHELD || best.accuracy <= 50) stop();
+      else if (best.accuracy <= NEAR) { if (!good) { good = true; within(4); } }                              // ใช้ได้แล้ว รออีกนิดเผื่อแม่นขึ้น
+      else if (first) within(25);
+    }, e => {
+      if (e.code === 1) stop('denied');
+      else if (!best && !off) { off = true; within(8); }                                                      // GPS ปิดอยู่หรือยังจับสัญญาณไม่ได้
+    }, { enableHighAccuracy: true, maximumAge: 30000 });
+  });
+  spot = { at, when: Date.now() };
+  return at;
+}
+
+// ล็อกอินแล้วแจ้งตำแหน่งทันที ฐานข้อมูลให้ดูข้อมูลเฉพาะการล็อกอินที่แจ้งตำแหน่งแล้ว แจ้งไม่สำเร็จจึงไม่นับว่าล็อกอิน
+async function enter(email, password, at) {
   const s = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) });
+  try { await request('/rest/v1/rpc/web_checkin', { method: 'POST', body: JSON.stringify({ p_page: PAGE, p_gps: HANDHELD, ...at }) }, s.access_token); }
+  catch (e) {
+    await request('/auth/v1/logout?scope=local', { method: 'POST' }, s.access_token).catch(() => {});
+    throw e.status === 422 ? new NoSpot('denied') : e;
+  }
+  mark();
   keep(s, email);
+  navigator.sendBeacon(SUPABASE_URL + '/functions/v1/place');                                                  // ให้เซิร์ฟเวอร์เติมชื่อตำบลในประวัติ ไม่ต้องรอผล
 }
 export async function logout() {
   const s = session;
@@ -156,16 +205,58 @@ async function token(force) {
   if (other && other.refresh !== used) { session = other; return token(); }           // แท็บอื่นต่ออายุให้แล้ว
   renewing ||= request('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: used }) })
     .then(s => keep(s, session.email))
-    .catch(e => { if (e.status >= 400 && e.status < 500) save(null); throw e.status ? new ApiError(401, 'หมดเวลาล็อกอิน') : e; })
+    .catch(e => { if (e.status >= 400 && e.status < 500) save(null); throw e.status ? new ApiError(401, 'ต้องเข้าสู่ระบบอีกครั้ง') : e; })
     .finally(() => { renewing = null; });
   await renewing;
   return session.access;
 }
-async function call(path, options) {
+async function send(path, options) {
   try { return await request(path, options, await token()); }
   catch (e) { if (e.status !== 401 || !session) throw e; }
   return request(path, options, await token(true));
 }
+
+// ---------- ไม่ได้เปิดหน้าเว็บเกิน 30 นาที ต้องล็อกอินใหม่ ----------
+// ปิดหน้า สลับไปแอปอื่น หรือจอดับ = ไม่ได้เปิด   จอที่เปิดหน้านี้ค้างไว้ไม่หลุด
+const IDLE = 30 * 60;                            // วินาที ฐานข้อมูลตรวจอีกชั้น (private.web_idle) จะเปลี่ยนต้องแก้ทั้งสองที่
+const PAGE = crypto.randomUUID();                // หน้านี้ตั้งแต่เปิดจนปิด ให้ฐานข้อมูลรู้ว่าเน็ตหลุดแต่ไม่ได้ปิดหน้า
+const SEEN = 'krabi-lora-seen';
+let seenAt = 0, beat = 0, beating = null, here = 'index.html';
+function mark() { seenAt = Date.now() / 1000; try { localStorage.setItem(SEEN, seenAt); } catch { /* จำเฉพาะหน้านี้ */ } }
+function idle() {
+  let t = 0;
+  try { t = +localStorage.getItem(SEEN) || 0; } catch { /* จำเฉพาะหน้านี้ */ }
+  t = Math.max(t, seenAt);
+  return !!session && t > 0 && Date.now() / 1000 - t > IDLE;
+}
+function follow() {                              // แท็บอื่นล็อกอินใหม่หรือต่ออายุแล้ว ใช้ของแท็บนั้น
+  const s = load();
+  if (session && s && s.refresh !== session.refresh) session = s;
+}
+function expire() {                              // พาไปหน้าเข้าสู่ระบบโดยไม่บอกเหตุผล (ผู้ใช้กำหนด) วาดฟอร์มทับเลย ไม่โหลดหน้าใหม่ เพราะตอนเพิ่งเปิดจอเน็ตอาจยังไม่มา
+  logout();
+  gate();
+  chrome(here);
+}
+async function alive() {                         // บอกฐานข้อมูลทุก 1 นาทีว่ายังเปิดหน้าอยู่ ต้องเรียกก่อนอ่านข้อมูล
+  if (Date.now() / 1000 - beat < 55) return;
+  beating ||= send('/rest/v1/rpc/web_beat', { method: 'POST', body: JSON.stringify({ p_page: PAGE }) }).then(state => {
+    if (state === 'open') { beat = Date.now() / 1000; return; }
+    if (session) expire();
+    throw new ApiError(401, 'ต้องเข้าสู่ระบบอีกครั้ง');
+  }).finally(() => { beating = null; });
+  await beating;
+}
+function tick() {
+  if (document.hidden || !session || invite || demoName != null) return;
+  follow();
+  if (idle()) return expire();
+  mark();
+  alive().catch(() => {                          // เน็ตหลุด รอบหน้าลองใหม่ ถ้าการล็อกอินใช้ไม่ได้แล้ว ให้ล็อกอินใหม่
+    if (!session && !$('main').hidden) { gate(); chrome(here); }
+  });
+}
+async function call(path, options) { await alive(); return send(path, options); }
 const rpc = (name, args = {}) => call('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
 const iso = t => new Date(t * 1000).toISOString();
 
@@ -200,6 +291,7 @@ export const RANGES = {
 
 // ---------- กรอบหน้าเว็บที่ใช้ร่วมกัน ----------
 export function chrome(page) {
+  here = page;
   const q = demoName != null ? '?demo=' + encodeURIComponent(demoName) : '';
   const link = (href, name) => h('a', { href: href + q, 'aria-current': page === href ? 'page' : null }, name);
   $('nav').replaceChildren(link('index.html', 'ภาพรวม'), link('log.html', 'Log'));
@@ -212,6 +304,53 @@ export function chrome(page) {
     document.title = 'ข้อมูลจำลอง: ' + document.title;
   }
 }
+
+// ---------- ฟอร์มเข้าสู่ระบบและตั้งรหัสผ่าน ----------
+const ASK = HANDHELD ? 'เปิด GPS ไว้ แล้วกด อนุญาต เมื่อเบราว์เซอร์ถามตำแหน่ง ถ้าไม่อนุญาตจะเข้าสู่ระบบไม่ได้'
+  : 'เมื่อเบราว์เซอร์ถามตำแหน่ง ให้กด อนุญาต ถ้าไม่อนุญาต ระบบจะใช้พื้นที่คร่าวๆ จาก IP แทน';
+function help({ why, acc }) {                    // หาตำแหน่งไม่ได้: บอกว่าต้องเปิดอะไรตรงไหน
+  const real = IOS ? 'Safari' : 'Chrome', IOS_SET = 'การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่งที่ตั้ง';
+  const app = /CriOS/.test(UA) ? 'Chrome' : /EdgiOS/.test(UA) ? 'Edge' : /FxiOS/.test(UA) ? 'Firefox' : IN_APP || 'เว็บไซต์ Safari (Safari Websites)';
+  const steps = (title, ...list) => [h('p', {}, title), h('ol', {}, list.map(x => h('li', {}, x)))];
+  if (IN_APP && why !== 'rough') {
+    const u = new URL(location.href);
+    u.searchParams.set('openExternalBrowser', '1');                                                            // LINE เปิดลิงก์ที่มีตัวนี้ในเบราว์เซอร์ของเครื่อง
+    return [h('p', {}, `เบราว์เซอร์ใน ${IN_APP} ไม่ให้ตำแหน่งกับเว็บนี้ ให้เปิดใน ${real} แทน`),
+      h('p', {}, IN_APP === 'LINE' ? h('a', { href: u.href }, `เปิดใน ${real}`) : `แตะเมนูของหน้านี้ แล้วเลือกเปิดใน ${real}`)];
+  }
+  if (why === 'rough') return steps(`ตำแหน่งที่ได้หยาบเกินไป คลาดเคลื่อนราว ${acc < 1000 ? num(acc) + ' เมตร' : num(acc / 1000, 1) + ' กม.'} ต้องไม่เกิน ${NEAR} เมตร`,
+    IOS ? `เปิด ${IOS_SET} > ${app} แล้วเปิด ตำแหน่งที่ตั้งจริง` : 'แตะไอคอนหน้าช่องที่อยู่เว็บ > สิทธิ์ > ตำแหน่ง แล้วเลือกแบบแม่นยำ',
+    'ถ้าเปิดอยู่แล้ว ให้เปิด Wi-Fi หรือขยับไปใกล้หน้าต่าง', 'กดปุ่มอีกครั้ง');
+  if (why === 'denied' && IOS) return [h('p', {}, 'ต้องอนุญาตตำแหน่งก่อน จึงเข้าสู่ระบบได้')];
+  if (why === 'denied') return steps('ต้องอนุญาตตำแหน่งก่อน จึงเข้าสู่ระบบได้', 'ปัดจากขอบบนของจอลงมา แล้วเปิด ตำแหน่ง (GPS)',
+    'แตะไอคอนหน้าช่องที่อยู่เว็บ > สิทธิ์ > ตำแหน่ง > อนุญาต แบบแม่นยำ', 'โหลดหน้านี้ใหม่ ลองอีกครั้ง แล้วกด อนุญาต');
+  return steps('ยังหาตำแหน่งไม่ได้', 'เปิด ตำแหน่ง (GPS) และ Wi-Fi ของเครื่อง', 'ขยับไปใกล้หน้าต่างหรือที่โล่ง', 'กดปุ่มอีกครั้ง');
+}
+// Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง จำอีเมลที่พิมพ์ไว้ แล้วบอกสาเหตุในฟอร์มที่วาดใหม่
+const AGAIN = 'krabi-lora-again';
+function retried() {
+  try { const email = sessionStorage.getItem(AGAIN); sessionStorage.removeItem(AGAIN); return email; } catch { return null; }
+}
+// กดปุ่มในฟอร์ม: หาตำแหน่งก่อน แล้วทำ work(ตำแหน่ง) ถ้าไม่สำเร็จ แสดงสาเหตุในกล่อง error
+const submit = (button, error, work, reason) => async e => {
+  const name = button.textContent;
+  e.preventDefault();
+  button.disabled = true;
+  error.replaceChildren();
+  try {
+    button.textContent = 'กำลังหาตำแหน่ง';
+    const at = await locate();
+    button.textContent = 'กำลังเข้าสู่ระบบ';
+    await work(at);
+  } catch (x) {
+    if (x instanceof NoSpot && x.why === 'denied' && IOS && !IN_APP) {
+      try { sessionStorage.setItem(AGAIN, $('email').value); return location.reload(); } catch { /* จำไม่ได้ก็บอกในหน้าเดิม */ }
+    }
+    button.disabled = false;
+    button.textContent = name;
+    error.replaceChildren(...(x instanceof NoSpot ? help(x) : [reason(x)]));
+  }
+};
 
 // ลิงก์เชิญ (#invite=...): คนดูตั้งรหัสผ่านเอง ผ่าน Edge Function ชื่อ join
 const invite = demoName == null && new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -233,28 +372,22 @@ async function openInvite() {
   const email = h('input', { type: 'email', id: 'email', autocomplete: 'username', value: who.email, readonly: true });
   const password = h('input', { type: 'password', id: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
   const show = h('input', { type: 'checkbox', onchange: () => { password.type = show.checked ? 'text' : 'password'; } });
-  const error = h('p', { class: 'error', role: 'alert' }), button = h('button', { class: 'main' }, 'ตั้งรหัสผ่านและดูข้อมูล');
+  const error = h('div', { class: 'error', role: 'alert' }, retried() != null && help({ why: 'denied' })), button = h('button', { class: 'main' }, 'ตั้งรหัสผ่านและดูข้อมูล');
   $('gate').replaceChildren(h('h2', {}, 'ตั้งรหัสผ่านเพื่อดูข้อมูล'),
     h('p', {}, 'คิดรหัสผ่านใหม่แล้วพิมพ์ในหน้านี้ได้เลย ไม่ต้องรออีเมล'),
-    h('form', { onsubmit: async e => {
-      e.preventDefault();
-      button.disabled = true;
-      error.textContent = '';
-      try { await join({ password: password.value }); await login(who.email, password.value); leaveInvite(); }
-      catch (x) {
-        button.disabled = false;
-        error.textContent = x.status === 410 ? dead : x.status === 422 ? 'รหัสผ่านต้องยาว 8 ตัวขึ้นไป ถ้ายาวมากให้สั้นลง' : trouble(x);
-      }
-    } }, h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่านใหม่ (8 ตัวขึ้นไป)'), password,
-    h('label', { class: 'check' }, show, 'แสดงรหัสผ่าน'), error, button));
+    h('form', { onsubmit: submit(button, error, async at => { await join({ password: password.value }); await enter(who.email, password.value, at); leaveInvite(); },
+      x => x.status === 410 ? dead : x.status === 422 ? 'รหัสผ่านต้องยาว 8 ตัวขึ้นไป ถ้ายาวมากให้สั้นลง' : trouble(x)) },
+    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่านใหม่ (8 ตัวขึ้นไป)'), password,
+    h('label', { class: 'check' }, show, 'แสดงรหัสผ่าน'), h('p', {}, ASK), error, button));
 }
 
 // ยังไม่ล็อกอิน: แสดงหน้าล็อกอินแทนเนื้อหา คืน true ถ้าดูข้อมูลได้แล้ว
-export function gate(message) {
+export function gate() {
   const open = demoName != null || (configured && !invite && loggedIn() && session.viewer);
   $('main').hidden = !open;
   $('gate').hidden = open;
   if (open) return true;
+  if (!invite && !loggedIn() && $('password')) return false;                                                   // ฟอร์มขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังพิมพ์
   const demo = h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง');
   if (!configured) {
     $('gate').replaceChildren(h('h2', {}, 'เว็บยังไม่ได้ต่อกับฐานข้อมูล'),
@@ -266,25 +399,34 @@ export function gate(message) {
     $('gate').replaceChildren(h('h2', {}, 'บัญชีนี้ยังดูข้อมูลไม่ได้'), h('p', {}, `${who()} ยังไม่ได้รับเชิญ ให้ผู้ดูแลส่งลิงก์เชิญให้ก่อน`), h('p', {}, demo));
     return false;
   }
-  const error = h('p', { class: 'error', role: 'alert' }, message || '');
-  const email = h('input', { type: 'email', name: 'email', id: 'email', autocomplete: 'username', required: true });
+  const typed = retried();
+  const error = h('div', { class: 'error', role: 'alert' }, typed != null && help({ why: 'denied' }));
+  const email = h('input', { type: 'email', name: 'email', id: 'email', autocomplete: 'username', required: true, value: typed });
   const password = h('input', { type: 'password', name: 'password', id: 'password', autocomplete: 'current-password', required: true });
   const button = h('button', { class: 'main' }, 'เข้าสู่ระบบ');
   $('gate').replaceChildren(h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'),
-    h('form', { onsubmit: async e => {
-      e.preventDefault();
-      button.disabled = true;
-      error.textContent = '';
-      try { await login(email.value.trim(), password.value); location.reload(); }
-      catch (x) {
-        button.disabled = false;
-        error.textContent = x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
-          : x.status === 429 ? 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' : trouble(x);
-      }
-    } }, h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, error, button),
+    h('form', { onsubmit: submit(button, error, async at => { await enter(email.value.trim(), password.value, at); location.reload(); },
+      x => x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : x.status === 429 ? 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' : trouble(x)) },
+    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, h('p', {}, ASK), error, button),
     h('p', {}, 'ยังไม่มีบัญชีหรือลืมรหัสผ่าน ให้ผู้ดูแลส่งลิงก์เชิญให้'), h('p', {}, demo));
   return false;
 }
 export const trouble = e => e.status === 0
   ? 'ติดต่อฐานข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตของเครื่องนี้ ถ้าใช้เว็บอื่นได้ปกติ โปรเจค Supabase อาจถูกพักเพราะไม่มีข้อมูลเข้านาน ผู้ดูแลเปิดได้ที่ supabase.com/dashboard'
   : e.status === 540 ? 'โปรเจค Supabase ถูกพักอยู่ ผู้ดูแลเปิดได้ที่ supabase.com/dashboard' : `ฐานข้อมูลตอบว่าผิดพลาด: ${e.message}`;
+
+// ---------- เริ่มนับเวลาที่เปิดหน้า ----------
+if (demoName == null) {
+  if (idle()) logout();                               // เพิ่งเปิดหน้าขึ้นมาหลังปิดไปนาน
+  tick();
+  setInterval(tick, 10000);
+  document.addEventListener('visibilitychange', tick);
+  addEventListener('pageshow', tick);
+  addEventListener('storage', e => {             // แท็บอื่นออกจากระบบ ล็อกอินใหม่ หรือต่ออายุ
+    if (e.key !== STORE || invite) return;
+    const s = load();
+    if (s && !session) location.reload();
+    else if (s) follow();
+    else if (session) { session = null; gate(); chrome(here); }
+  });
+}

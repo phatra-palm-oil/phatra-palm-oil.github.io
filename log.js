@@ -61,7 +61,7 @@ async function show(more) {
     $('more').hidden = rows.length <= PAGE;
     say(rows.length || more ? '' : 'ช่วงที่เลือกไม่มีข้อมูล');
   } catch (e) {
-    if (!loggedIn() && demoName == null) { gate('หมดเวลาล็อกอิน เข้าสู่ระบบอีกครั้ง'); chrome('log.html'); return; }
+    if (!loggedIn() && demoName == null) { gate(); chrome('log.html'); return; }
     say(trouble(e), true);
   } finally { $('table').removeAttribute('aria-busy'); }
 }

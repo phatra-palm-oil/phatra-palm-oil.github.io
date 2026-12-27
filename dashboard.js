@@ -170,7 +170,7 @@ async function refresh() {
     paint();
     await past();
   } catch (e) {
-    if (!loggedIn() && demoName == null) { gate('หมดเวลาล็อกอิน เข้าสู่ระบบอีกครั้ง'); chrome('index.html'); return; }
+    if (!loggedIn() && demoName == null) { gate(); chrome('index.html'); return; }
     failed = trouble(e);
     paint();
   }
