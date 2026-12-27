@@ -130,7 +130,7 @@ button.main, #more { padding: 9px 18px; border: 1px solid var(--act); border-rad
 #more { display: block; margin: 14px 0; background: none; color: var(--act); } button:disabled { opacity: .5; cursor: wait; }
 #status { min-height: 1.55em; margin-top: 10px; color: var(--dim); } .error, #status.error { color: var(--bad-ink); }
 .log { max-height: 72vh; max-height: 72dvh; } .log table { min-width: 100%; }
-.log .st { text-align: left; } .log .st small { display: block; color: var(--warn-ink); }
+.log .st { text-align: left; } .log td.st small { display: block; color: var(--warn-ink); }
 .log .day th, .log .gap th { text-align: left; background: var(--soft); font-weight: 600; } .log .gap th { background: var(--bg); color: var(--warn-ink); font-weight: 500; } .log [colspan] span { position: sticky; left: 10px; }
 
 /* ล็อกอิน ข้อมูลจำลอง ท้ายหน้า */

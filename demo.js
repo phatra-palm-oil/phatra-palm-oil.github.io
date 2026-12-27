@@ -30,6 +30,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
     if ((scene === 'board' || scene === 'swap') && back < 5.2 || scene === 'wait' && back < 7.1 || ['empty', 'never', 'ask'].includes(scene)) continue;
     const row = {
       at, saved: at + 1 + (at / SLOT) % 2, fw: '1.3.1', ok: true, msg: 'OK', age: Math.floor(n(1, 11)), rssi: -58 - Math.floor(n(0, 9)),
+      apSsid: 'WiFi-ตัวอย่าง', apMac: '02:00:00:AA:BB:0' + (back > 20 && back < 26 ? 2 : 1), apIp: '192.168.1.1',
       temp: +(25.4 + 6.2 * Math.max(0, Math.sin((hour - 7.5) / 13 * Math.PI)) - (wet ? 1.8 : 0) + drift + n(-0.15, 0.15, 2)).toFixed(1),
       rh: +Math.min(99, 88 - 24 * sun + (wet ? 9 : 0) - drift * 4 + n(-1, 1, 1)).toFixed(1), kpa: null,
       noise: +(41 + 9 * sun + (wet ? 8 : 0) + n(-3, 4, 1) + (r() < 0.03 ? n(8, 22, 1) : 0)).toFixed(1),
@@ -53,7 +54,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       if (scene === 'nostatus') Object.assign(row, { sensors: null, headUp: null, bus: null, mode: null, headFw: null, ages: null });
       if (scene === 'searching') Object.assign(row, NONE, { sensors: 0, headUp: 41, bus: null, mode: 0, headFw: 3, ages: [null, null, null, null, null, null, null] });
     }
-    if (scene === 'backfill' && back > 0.4 && back < 4.3) Object.assign(row, { rssi: null, saved: end - 1400 });
+    if (scene === 'backfill' && back > 0.4 && back < 4.3) Object.assign(row, { rssi: null, apSsid: null, apMac: null, apIp: null, saved: end - 1400 });
     rows.push(row);
   }
   return rows;
@@ -124,7 +125,7 @@ export function history(rows, from, to, step, rain) {
 const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
   'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm ค่าดิบหาร 10)', 'ก๊าซ NO2 ID 8 (ppm ค่าดิบหาร 100)', 'ก๊าซ SO2 ID 9 (ppm ค่าดิบหาร 10)',
   'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านสถานีตรวจวัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์เกตเวย์', 'สถานีตรวจวัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดสถานีตรวจวัด', 'เฟิร์มแวร์สถานีตรวจวัด',
-  ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`)];
+  ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`), 'SSID (access point)', 'MAC address (access point)', 'IP (เราเตอร์ที่แจก IP)'];
 export function csv(rows, from, to, head, mark = '') {
   const v = x => x == null ? '' : String(x), MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิม'];
   return (head ? '\uFEFF' + HEAD.join(',') + '\r\n' : '') + rows.filter(r => r.at >= from && r.at < to).map(r => [
@@ -134,6 +135,7 @@ export function csv(rows, from, to, head, mark = '') {
     r.sensors == null ? '' : [1, 2, 3, 4, 7, 8, 9].filter((_, i) => !(r.sensors >> i & 1)).join(' '),
     '"' + v(r.msg).replaceAll('"', '""') + '"', v(r.age), v(r.rssi), v(r.fw), v(r.headUp), v(r.bus), r.mode == null ? '' : MODE[r.mode] ?? v(r.mode), v(r.headFw),
     ...Array.from({ length: 7 }, (_, i) => v(r.ages && r.ages[i])),
+    r.apSsid == null ? '' : '"' + r.apSsid.replaceAll('"', '""') + '"', v(r.apMac), v(r.apIp),
   ].join(',') + '\r\n').join('');
 }
 
