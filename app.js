@@ -22,7 +22,7 @@ export const $ = id => document.getElementById(id);
 // ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยใช้ตามคู่มือของเซนเซอร์ ไม่ใช่ตามเว็บเก่า
 // ฝุ่นเป็น µg/m³ (SN-300BYH-M) ก๊าซเป็น ppm
 // div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบ ต้องตรงกับ public.log_csv   CO ไม่หาร (27 ธ.ค. 2569) เพราะเกตเวย์ 1.3.4 อ่านตรงตอน DTU เงียบแล้ว และคู่มือตระกูล VMS-3002 ไม่ให้หาร
-// ตัวหารของ NO2 กับ SO2 เป็นค่าชั่วคราวที่ผู้ใช้กำหนดเมื่อ 27 ธ.ค. 2569 (คู่มือ: ไม่หารถ้าป้ายเป็น 2000P หาร 10 ถ้าเป็น 20P)
+// NO2 กับ SO2 หาร 10 ตามที่ผู้ใช้กำหนด 27 ธ.ค. 2569 โดยคาดว่าเป็นรุ่น 20P ยังไม่เห็นป้าย (คู่มือ: 20P หาร 10, 2000P ไม่หาร)
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -35,7 +35,7 @@ export const MEASURES = {
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
   gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7 },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ppm', d: 2, id: 8, div: 100 },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ppm', d: 1, id: 8, div: 10 },
   gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 1, id: 9, div: 10 },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
