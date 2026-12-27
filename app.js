@@ -306,8 +306,9 @@ export function chrome(page) {
 }
 
 // ---------- ฟอร์มเข้าสู่ระบบและตั้งรหัสผ่าน ----------
-const ASK = HANDHELD ? 'เปิด GPS ไว้ แล้วกด อนุญาต เมื่อเบราว์เซอร์ถามตำแหน่ง ถ้าไม่อนุญาตจะเข้าสู่ระบบไม่ได้'
-  : 'เมื่อเบราว์เซอร์ถามตำแหน่ง ให้กด อนุญาต';
+// ข้อความในหน้าเข้าสู่ระบบและหน้าตั้งรหัสผ่านใช้ภาษาทางการ (ผู้ใช้กำหนด)   \u2060 กันไม่ให้คำถูกตัดคนละบรรทัด
+const ASK = HANDHELD ? 'กรุณาเปิดใช้งาน GPS และเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง มิฉะนั้นจะไม่สามารถเข้า\u2060สู่\u2060ระบบได้'
+  : 'กรุณาเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง';
 function help({ why, acc }) {                    // หาตำแหน่งไม่ได้: บอกว่าต้องเปิดอะไรตรงไหน
   const real = IOS ? 'Safari' : 'Chrome', IOS_SET = 'การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่งที่ตั้ง';
   const app = /CriOS/.test(UA) ? 'Chrome' : /EdgiOS/.test(UA) ? 'Edge' : /FxiOS/.test(UA) ? 'Firefox' : IN_APP || 'เว็บไซต์ Safari (Safari Websites)';
@@ -315,16 +316,16 @@ function help({ why, acc }) {                    // หาตำแหน่ง�
   if (IN_APP && why !== 'rough') {
     const u = new URL(location.href);
     u.searchParams.set('openExternalBrowser', '1');                                                            // LINE เปิดลิงก์ที่มีตัวนี้ในเบราว์เซอร์ของเครื่อง
-    return [h('p', {}, `เบราว์เซอร์ใน ${IN_APP} ไม่ให้ตำแหน่งกับเว็บนี้ ให้เปิดใน ${real} แทน`),
-      h('p', {}, IN_APP === 'LINE' ? h('a', { href: u.href }, `เปิดใน ${real}`) : `แตะเมนูของหน้านี้ แล้วเลือกเปิดใน ${real}`)];
+    return [h('p', {}, `ไม่สามารถระบุตำแหน่งผ่านเบราว์เซอร์ภายใน ${IN_APP} ได้ กรุณาเปิดเว็บไซต์นี้ด้วย ${real}`),
+      h('p', {}, IN_APP === 'LINE' ? h('a', { href: u.href }, `เปิดด้วย ${real}`) : `กรุณาแตะเมนูของหน้านี้ แล้วเลือกเปิดด้วย ${real}`)];
   }
-  if (why === 'rough') return steps(`ตำแหน่งที่ได้หยาบเกินไป คลาดเคลื่อนราว ${acc < 1000 ? num(acc) + ' เมตร' : num(acc / 1000, 1) + ' กม.'} ต้องไม่เกิน ${NEAR} เมตร`,
-    IOS ? `เปิด ${IOS_SET} > ${app} แล้วเปิด ตำแหน่งที่ตั้งจริง` : 'แตะไอคอนหน้าช่องที่อยู่เว็บ > สิทธิ์ > ตำแหน่ง แล้วเลือกแบบแม่นยำ',
-    'ถ้าเปิดอยู่แล้ว ให้เปิด Wi-Fi หรือขยับไปใกล้หน้าต่าง', 'กดปุ่มอีกครั้ง');
-  if (why === 'denied' && IOS) return [h('p', {}, 'ต้องอนุญาตตำแหน่งก่อน จึงเข้าสู่ระบบได้')];
-  if (why === 'denied') return steps('ต้องอนุญาตตำแหน่งก่อน จึงเข้าสู่ระบบได้', 'ปัดจากขอบบนของจอลงมา แล้วเปิด ตำแหน่ง (GPS)',
-    'แตะไอคอนหน้าช่องที่อยู่เว็บ > สิทธิ์ > ตำแหน่ง > อนุญาต แบบแม่นยำ', 'โหลดหน้านี้ใหม่ ลองอีกครั้ง แล้วกด อนุญาต');
-  return steps('ยังหาตำแหน่งไม่ได้', 'เปิด ตำแหน่ง (GPS) และ Wi-Fi ของเครื่อง', 'ขยับไปใกล้หน้าต่างหรือที่โล่ง', 'กดปุ่มอีกครั้ง');
+  if (why === 'rough') return steps(`ตำแหน่งที่ได้รับยังไม่แม่นยำเพียงพอ คลาดเคลื่อนประมาณ ${acc < 1000 ? num(acc) + ' เมตร' : num(acc / 1000, 1) + ' กม.'} (กำหนดไม่เกิน ${NEAR} เมตร)`,
+    IOS ? `ไปที่ ${IOS_SET} > ${app} แล้วเปิดใช้งาน ตำแหน่งที่ตั้งจริง` : 'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือกแบบแม่นยำ',
+    'หากเปิดใช้งานแล้ว กรุณาเปิด Wi-Fi หรือย้ายไปยังบริเวณใกล้หน้าต่าง', 'กดปุ่มด้านล่างอีกครั้ง');
+  if (why === 'denied' && IOS) return [h('p', {}, 'กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ')];
+  if (why === 'denied') return steps('กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ', 'ปัดหน้าจอจากขอบบนลงมา แล้วเปิดใช้งาน ตำแหน่ง (GPS)',
+    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”');
+  return steps('ไม่สามารถระบุตำแหน่งได้', 'เปิดใช้งาน ตำแหน่ง (GPS) และ Wi-Fi ของอุปกรณ์', 'ย้ายไปยังบริเวณใกล้หน้าต่างหรือพื้นที่เปิดโล่ง', 'กดปุ่มด้านล่างอีกครั้ง');
 }
 // Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง จำอีเมลที่พิมพ์ไว้ แล้วบอกสาเหตุในฟอร์มที่วาดใหม่
 const AGAIN = 'krabi-lora-again';
@@ -338,7 +339,7 @@ const submit = (button, error, work, reason) => async e => {
   button.disabled = true;
   error.replaceChildren();
   try {
-    button.textContent = 'กำลังหาตำแหน่ง';
+    button.textContent = 'กำลังระบุตำแหน่ง';
     const at = await locate();
     button.textContent = 'กำลังเข้าสู่ระบบ';
     await work(at);
@@ -358,26 +359,25 @@ addEventListener('hashchange', () => { if (location.hash.startsWith('#invite='))
 const join = body => request('/functions/v1/join', { method: 'POST', body: JSON.stringify({ token: invite, ...body }) });
 const leaveInvite = () => { history.replaceState(null, '', location.pathname); location.reload(); };
 async function openInvite() {
-  const dead = 'ลิงก์นี้ใช้ไปแล้วหรือเกิน 7 วัน ถ้าตั้งรหัสผ่านไว้แล้วให้เข้าสู่ระบบ ถ้ายังไม่ได้ตั้งหรือลืมรหัส ให้ผู้ดูแลส่งลิงก์ใหม่';
+  const dead = 'ลิงก์นี้ถูกใช้งานแล้วหรือเกินกำหนด 7 วัน หากตั้งรหัสผ่านแล้ว กรุณาเข้าสู่ระบบ หากยังไม่ได้ตั้งหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ใหม่';
   const say = (title, text) => $('gate').replaceChildren(h('h2', {}, title), h('p', {}, text),
     h('p', {}, h('a', { href: location.pathname, onclick: e => { e.preventDefault(); leaveInvite(); } }, 'ไปหน้าเข้าสู่ระบบ')));
-  $('gate').replaceChildren(h('h2', {}, 'กำลังเปิดลิงก์เชิญ'));
+  $('gate').replaceChildren(h('h2', {}, 'กำลังตรวจสอบลิงก์'));
   let who;
   try { who = await join(); }
   catch (e) {
-    if (e.status !== 410) return say('เปิดลิงก์เชิญไม่ได้', trouble(e));
+    if (e.status !== 410) return say('ไม่สามารถเปิดลิงก์ได้', trouble(e));
     if (loggedIn() && session.viewer) return leaveInvite();      // ลิงก์ใช้ไปแล้ว แต่เครื่องนี้ล็อกอินอยู่: เข้าหน้าเว็บเลย
-    return say('ลิงก์เชิญใช้ไม่ได้แล้ว', dead);
+    return say('ลิงก์นี้ไม่สามารถใช้งานได้แล้ว', dead);
   }
   const email = h('input', { type: 'email', id: 'email', autocomplete: 'username', value: who.email, readonly: true });
   const password = h('input', { type: 'password', id: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
   const show = h('input', { type: 'checkbox', onchange: () => { password.type = show.checked ? 'text' : 'password'; } });
-  const error = h('div', { class: 'error', role: 'alert' }, retried() != null && help({ why: 'denied' })), button = h('button', { class: 'main' }, 'ตั้งรหัสผ่านและดูข้อมูล');
-  $('gate').replaceChildren(h('h2', {}, 'ตั้งรหัสผ่านเพื่อดูข้อมูล'),
-    h('p', {}, 'คิดรหัสผ่านใหม่แล้วพิมพ์ในหน้านี้ได้เลย ไม่ต้องรออีเมล'),
+  const error = h('div', { class: 'error', role: 'alert' }, retried() != null && help({ why: 'denied' })), button = h('button', { class: 'main' }, 'บันทึกรหัสผ่านและเข้าสู่ระบบ');
+  $('gate').replaceChildren(h('h2', {}, 'ตั้งรหัสผ่านเพื่อเข้าใช้งานระบบ'),
     h('form', { onsubmit: submit(button, error, async at => { await join({ password: password.value }); await enter(who.email, password.value, at); leaveInvite(); },
-      x => x.status === 410 ? dead : x.status === 422 ? 'รหัสผ่านต้องยาว 8 ตัวขึ้นไป ถ้ายาวมากให้สั้นลง' : trouble(x)) },
-    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่านใหม่ (8 ตัวขึ้นไป)'), password,
+      x => x.status === 410 ? dead : x.status === 422 ? 'รหัสผ่านต้องมีความยาว 8 ถึง 72 ตัวอักษร (อักษรไทยไม่เกิน 24 ตัว)' : trouble(x)) },
+    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)'), password,
     h('label', { class: 'check' }, show, 'แสดงรหัสผ่าน'), h('p', {}, ASK), error, button));
 }
 
@@ -390,13 +390,13 @@ export function gate() {
   if (!invite && !loggedIn() && $('password')) return false;                                                   // ฟอร์มขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังพิมพ์
   const demo = h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง');
   if (!configured) {
-    $('gate').replaceChildren(h('h2', {}, 'เว็บยังไม่ได้ต่อกับฐานข้อมูล'),
-      h('p', {}, 'ใส่ Supabase URL และ publishable key ในไฟล์ config.js ก่อน หน้านี้จึงจะเปิดให้ล็อกอิน'), h('p', {}, demo));
+    $('gate').replaceChildren(h('h2', {}, 'เว็บไซต์ยังไม่ได้เชื่อมต่อฐานข้อมูล'),
+      h('p', {}, 'กรุณาระบุ Supabase URL และ publishable key ในไฟล์ config.js เพื่อเปิดให้เข้าสู่ระบบ'), h('p', {}, demo));
     return false;
   }
   if (invite) { openInvite(); return false; }
   if (loggedIn()) {
-    $('gate').replaceChildren(h('h2', {}, 'บัญชีนี้ยังดูข้อมูลไม่ได้'), h('p', {}, `${who()} ยังไม่ได้รับเชิญ ให้ผู้ดูแลส่งลิงก์เชิญให้ก่อน`), h('p', {}, demo));
+    $('gate').replaceChildren(h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ กรุณาติดต่อผู้ดูแลระบบ`), h('p', {}, demo));
     return false;
   }
   const typed = retried();
@@ -406,14 +406,14 @@ export function gate() {
   const button = h('button', { class: 'main' }, 'เข้าสู่ระบบ');
   $('gate').replaceChildren(h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'),
     h('form', { onsubmit: submit(button, error, async at => { await enter(email.value.trim(), password.value, at); location.reload(); },
-      x => x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : x.status === 429 ? 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่' : trouble(x)) },
+      x => x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x)) },
     h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, h('p', {}, ASK), error, button),
-    h('p', {}, 'ยังไม่มีบัญชีหรือลืมรหัสผ่าน ให้ผู้ดูแลส่งลิงก์เชิญให้'), h('p', {}, demo));
+    h('p', {}, 'หากยังไม่มีบัญชีหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
   return false;
 }
 export const trouble = e => e.status === 0
-  ? 'ติดต่อฐานข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตของเครื่องนี้ ถ้าใช้เว็บอื่นได้ปกติ โปรเจค Supabase อาจถูกพักเพราะไม่มีข้อมูลเข้านาน ผู้ดูแลเปิดได้ที่ supabase.com/dashboard'
-  : e.status === 540 ? 'โปรเจค Supabase ถูกพักอยู่ ผู้ดูแลเปิดได้ที่ supabase.com/dashboard' : `ฐานข้อมูลตอบว่าผิดพลาด: ${e.message}`;
+  ? 'ไม่สามารถติดต่อฐานข้อมูลได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของอุปกรณ์ หากใช้งานเว็บไซต์อื่นได้ตามปกติ กรุณาแจ้งผู้ดูแลระบบ (โปรเจกต์ Supabase อาจถูกพักการทำงาน ตรวจสอบได้ที่ supabase.com/dashboard)'
+  : e.status === 540 ? 'โปรเจกต์ Supabase ถูกพักการทำงาน กรุณาแจ้งผู้ดูแลระบบให้เปิดใช้งานที่ supabase.com/dashboard' : `เกิดข้อผิดพลาดจากฐานข้อมูล: ${e.message}`;
 
 // ---------- เริ่มนับเวลาที่เปิดหน้า ----------
 if (demoName == null) {
