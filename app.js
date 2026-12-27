@@ -20,7 +20,9 @@ export const $ = id => document.getElementById(id);
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
 // ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยใช้ตามคู่มือของเซนเซอร์ ไม่ใช่ตามเว็บเก่า
-// ฝุ่นเป็น µg/m³ (SN-300BYH-M) ก๊าซเป็น ppm ทุกตัว (ตระกูล VMS-3002) NO2 กับ SO2 รุ่น 2000P ส่งค่าจริง ถ้าป้ายเป็น 20P ต้องหาร 10
+// ฝุ่นเป็น µg/m³ (SN-300BYH-M) ก๊าซเป็น ppm
+// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบ ต้องตรงกับ public.log_csv   ตัวหารของก๊าซเป็นค่าชั่วคราวที่ผู้ใช้กำหนด 27 ธ.ค. 2569
+// (คู่มือตระกูล VMS-3002: CO ไม่หาร, NO2 กับ SO2 ไม่หารถ้าป้ายเป็น 2000P หาร 10 ถ้าเป็น 20P)
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -32,9 +34,9 @@ export const MEASURES = {
   wind:  { name: 'ความเร็วลม', unit: 'm/s', d: 1, id: 2 },
   dir:   { name: 'ทิศลม', unit: '°', d: 0, id: 3 },
   rain:  { name: 'ฝนสะสม', unit: 'mm', d: 2, id: 4 },
-  gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 0, id: 7 },
-  gas8:  { name: 'ก๊าซ NO2', unit: 'ppm', d: 0, id: 8 },
-  gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 0, id: 9 },
+  gas7:  { name: 'ก๊าซ CO', unit: 'ppm', d: 1, id: 7, div: 10 },
+  gas8:  { name: 'ก๊าซ NO2', unit: 'ppm', d: 2, id: 8, div: 100 },
+  gas9:  { name: 'ก๊าซ SO2', unit: 'ppm', d: 1, id: 9, div: 10 },
 };
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
   [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ NO2'], [9, 'ก๊าซ SO2'],
@@ -168,11 +170,23 @@ const rpc = (name, args = {}) => call('/rest/v1/rpc/' + name, { method: 'POST', 
 const iso = t => new Date(t * 1000).toISOString();
 
 // ---------- อ่านข้อมูล ----------
+const DIV = Object.entries(MEASURES).filter(([, m]) => m.div).map(([k, m]) => [k, v => v == null ? null : +(v / m.div).toFixed(4)]);
 const live = {
-  latest: () => rpc('latest'),
-  history: (from, to, step, rain) => rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' }),
+  latest: async () => {
+    const d = await rpc('latest');
+    for (const [k, f] of DIV) {
+      if (d.last) d.last[k] = f(d.last[k]);
+      if (d.was && d.was[k]) d.was[k][0] = f(d.was[k][0]);
+    }
+    return d;
+  },
+  history: async (from, to, step, rain) => {
+    const d = await rpc('history', { p_from: iso(from), p_to: iso(to), p_step: step + ' seconds', p_rain: rain + ' seconds' });
+    for (const [k, f] of DIV) for (const s in d[k]) d[k][s] = d[k][s].map(f);
+    return d;
+  },
   rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=*&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
-    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved) })),
+    .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved), ...Object.fromEntries(DIV.map(([k, f]) => [k, f(r[k])])) })),
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
 };
 export const api = demoName != null ? (await import('./demo.js')).makeDemo(demoName) : live;

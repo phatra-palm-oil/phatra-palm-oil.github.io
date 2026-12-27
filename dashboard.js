@@ -82,7 +82,7 @@ function rain(s, t) {
 function gas(s, t) {
   const g = ['gas7', 'gas8', 'gas9'].map(k => [MEASURES[k], reading(data, s, k)]), old = g.map(x => x[1]).find(r => !r.now);
   return h('div', { class: 'cell gas' + (g.some(x => x[1].now) ? '' : ' stale') }, h('h3', {}, 'ก๊าซ'),
-    h('dl', {}, g.map(([m, r]) => h('div', { class: r.now ? '' : 'dim' }, h('dt', {}, m.name.replace('ก๊าซ ', '')), h('dd', {}, num(r.v), r.v == null ? null : h('small', {}, m.unit))))), old ? oldNote(old, t) : null);
+    h('dl', {}, g.map(([m, r]) => h('div', { class: r.now ? '' : 'dim' }, h('dt', {}, m.name.replace('ก๊าซ ', '')), h('dd', {}, num(r.v, m.d), r.v == null ? null : h('small', {}, m.unit))))), old ? oldNote(old, t) : null);
 }
 
 // ---------- อุปกรณ์ ----------
@@ -115,7 +115,7 @@ const charts = {};
 const PLAN = [
   ['temp', { d: 1, least: 2 }], ['rh', { d: 1, least: 4, cap: 100 }], ['pm', { title: 'ฝุ่น', unit: 'µg/m³', d: 0, zero: true, least: 10, keys: ['pm25', 'pm10'] }],
   ['rain', { kind: 'bars', unit: 'mm', d: 1, zero: true, least: 2 }], ['wind', { d: 1, zero: true, least: 2 }], ['dir', { kind: 'dots', unit: '' }],
-  ['noise', { d: 1, least: 4 }], ['lux', { d: 0, zero: true, least: 100 }], ['kpa', { d: 1, least: 0.6 }], ['gas7', { d: 0, zero: true, least: 5 }], ['gas8', { d: 0, zero: true, least: 5 }], ['gas9', { d: 0, zero: true, least: 5 }],
+  ['noise', { d: 1, least: 4 }], ['lux', { d: 0, zero: true, least: 100 }], ['kpa', { d: 1, least: 0.6 }], ['gas7', { d: 1, zero: true, least: 1 }], ['gas8', { d: 2, zero: true, least: 0.1 }], ['gas9', { d: 1, zero: true, least: 1 }],
 ];
 function draw(hist, r, t) {
   const until = Math.min(t - SLOT - 60, hist.t0 + 1e9), coarse = r.step > SLOT;

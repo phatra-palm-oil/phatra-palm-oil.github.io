@@ -16,7 +16,7 @@ function ticks(lo, hi, count) {                  // ขีดแกนตั้�
   for (let v = a; v < hi + s * 0.999; v += s) out.push(+v.toFixed(6));
   return out;
 }
-const short = v => Math.abs(v) >= 10000 ? num(v / 1000) + 'K' : num(v, Number.isInteger(v) ? 0 : 1);
+const short = v => Math.abs(v) >= 10000 ? num(v / 1000) + 'K' : num(v, (String(v).split('.')[1] || '').length);
 const when = (t, step) => step >= DAY ? dayMonth(t) : `${dayMonth(t)} ${clock(t)}`;
 
 /* spec: { title, unit, tag, d (ทศนิยม), kind: line | dots | bars, zero (แกนเริ่มที่ 0), least (แกนสูงอย่างน้อย), cap (ค่าสูงสุดที่เป็นไปได้), known (ใช้ตัดสินว่าข้อมูลขาด),
