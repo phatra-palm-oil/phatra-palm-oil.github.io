@@ -48,8 +48,8 @@ nav a:hover, nav button:hover { color: var(--lagoon-ink); }
 .node.unknown svg { stroke-dasharray: 2 3; }
 .sensors .art { grid-template-columns: repeat(4, 18px); gap: 3px; }
 .sensors i { height: 20px; border: 1px solid; border-radius: 3px; font-style: normal; font-size: .75rem; line-height: 18px; text-align: center; }
-.sensors i.on { background: var(--ok); border-color: var(--ok); color: var(--lagoon); font-weight: 600; }
-.sensors i.off { color: var(--bad); border-width: 2px; line-height: 16px; text-decoration: line-through; font-weight: 600; }
+.sensors i.on { background: var(--ok); border-color: var(--ok); }
+.sensors i.off { color: var(--bad); border-width: 2px; line-height: 15px; font-size: .9375rem; font-weight: 700; }
 .sensors i.unknown { color: var(--lagoon-dim); border-style: dashed; }
 .link { position: relative; height: 44px; margin-inline: 4px; color: var(--lagoon-dim); text-align: center; }
 .link span { position: relative; font-size: .6875rem; color: var(--lagoon-dim); }

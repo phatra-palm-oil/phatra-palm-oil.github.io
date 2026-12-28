@@ -1,19 +1,18 @@
-import { h, $, api, MEASURES, SENSORS, SLOT, STALE, num, headMessage, clock, stamp, dayMonth, fullDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js';
+import { h, $, api, MEASURES, SENSORS, SLOT, STALE, num, clock, stamp, dayMonth, fullDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js';
 
 const PAGE = 288;                                // แสดงครั้งละ 1 วัน
 const COLS = ['temp', 'rh', 'pm25', 'pm10', 'noise', 'lux', 'kpa', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'];
-const AP = [['apSsid', 'SSID', 'access point'], ['apMac', 'MAC address', 'access point'], ['apIp', 'IP', 'เราเตอร์ที่แจก IP']];      // เกตเวย์รุ่น 1.3.3 ขึ้นไปส่งมา
 const WEEK = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 let from, to, oldest = null, busy = 0;
 
 function state(r) {
   if (r.age == null || r.age > STALE) return ['bad', 'สถานีตรวจวัดไม่ตอบ'];
-  if (r.sensors == null) return ['warn', 'ไม่รู้สถานะเซนเซอร์'];
-  const lost = SENSORS.filter((_, i) => !(r.sensors >> i & 1)).map(x => x[0]);
-  if (lost.length) return ['warn', 'ไม่ตอบ ID ' + lost.join(' ')];
-  return r.ok ? ['good', 'ปกติ'] : ['good', 'ปกติ (รอบล่าสุดพลาด)'];
+  if (r.sensors == null) return ['warn', 'ไม่ทราบสถานะเซนเซอร์'];
+  const lost = SENSORS.filter((_, i) => !(r.sensors >> i & 1)).map(x => x[1]);
+  if (!lost.length) return ['good', 'ปกติ'];
+  return ['warn', lost.length === SENSORS.length ? 'เซนเซอร์ไม่ตอบทุกตัว' : lost.length > 2 ? `เซนเซอร์ไม่ตอบ ${lost.length} ตัว` : 'ไม่ตอบ: ' + lost.join(', ')];
 }
-const wide = (cls, text) => h('tr', { class: cls }, h('th', { colspan: COLS.length + 5 + AP.length, scope: 'rowgroup' }, h('span', {}, text)));
+const wide = (cls, text) => h('tr', { class: cls }, h('th', { colspan: COLS.length + 2, scope: 'rowgroup' }, h('span', {}, text)));
 const gap = (a, b) => {                          // ช่วงที่ไม่มีแถว ระหว่างเวลา a (เก่า) ถึง b (ใหม่) ไม่รวมปลาย
   const n = Math.round((b - a) / SLOT) - 1;
   if (n < 1) return null;
@@ -28,9 +27,7 @@ function add(rows) {
     if (oldest == null || midnight(oldest) !== midnight(r.at)) out.push(wide('day', `${WEEK[new Date((r.at + 7 * 3600) * 1000).getUTCDay()]} ${fullDay(r.at)}`));
     const [k, word] = state(r), late = r.saved - r.at > 2 * SLOT;
     out.push(h('tr', {}, h('th', { scope: 'row' }, r.at % 60 ? clock(r.at) + ':' + String(Math.floor(r.at % 60)).padStart(2, '0') : clock(r.at)), h('td', { class: 'st' }, h('span', { class: 'state ' + { good: 'on', warn: 'part', bad: 'off' }[k] }, word), late ? h('small', {}, `ส่งย้อนหลังเมื่อ ${stamp(r.saved, r.at)}`) : null),
-      COLS.map(c => h('td', {}, r[c] == null ? h('span', { class: 'dim' }, '–') : num(r[c], MEASURES[c].d))),
-      h('td', { class: 'st' }, r.msg === 'OK' ? 'OK' : headMessage(r.msg)), h('td', {}, r.age == null ? '–' : num(r.age)), h('td', {}, r.rssi == null ? '–' : String(r.rssi)),
-      AP.map(([k]) => h('td', { class: 'st' }, r[k] || h('span', { class: 'dim' }, '–')))));
+      COLS.map(c => h('td', {}, r[c] == null ? h('span', { class: 'dim' }, '–') : num(r[c], MEASURES[c].d)))));
     oldest = r.at;
   }
   $('rows').append(...out);
@@ -96,9 +93,7 @@ if (gate()) {
   $('from').value = $('to').value = $('from').max = $('to').max = today;
   $('from').onchange = $('to').onchange = () => show();
   $('head').append(h('th', { scope: 'col' }, 'เวลา'), h('th', { scope: 'col', class: 'st' }, 'สถานะ'),
-    ...COLS.map(c => { const m = MEASURES[c]; return h('th', { scope: 'col' }, m.name.replace('ฝุ่น ', ''), h('small', {}, m.unit), m.guess ? h('small', {}, m.tag || 'ยังไม่ยืนยัน') : null); }),
-    h('th', { scope: 'col', class: 'st' }, 'ผลการอ่านสถานีตรวจวัด'), h('th', { scope: 'col' }, 'อายุค่า', h('small', {}, 'วินาที')), h('th', { scope: 'col' }, 'WiFi', h('small', {}, 'dBm')),
-    ...AP.map(([, name, of]) => h('th', { scope: 'col', class: 'st' }, name, h('small', {}, of))));
+    ...COLS.map(c => { const m = MEASURES[c]; return h('th', { scope: 'col' }, m.name.replace('ฝุ่น ', ''), h('small', {}, m.unit), m.guess ? h('small', {}, m.tag || 'ยังไม่ยืนยัน') : null); }));
   $('more').onclick = () => show(true);
   $('csv').onclick = download;
   show();
