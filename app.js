@@ -66,6 +66,8 @@ const th = t => new Date((t + TZ) * 1000);
 export const clock = t => { const d = th(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
 export const dayMonth = t => { const d = th(t); return `${d.getUTCDate()} ${MONTH[d.getUTCMonth()]}`; };
 export const fullDay = t => `${dayMonth(t)} ${th(t).getUTCFullYear() + 543}`;
+const WEEK = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+export const longDay = t => `${WEEK[th(t).getUTCDay()]} ${fullDay(t)}`;
 export const isoDay = t => th(t).toISOString().slice(0, 10);
 export const midnight = t => Math.floor((t + TZ) / DAY) * DAY - TZ;
 export const fromIsoDay = s => Date.parse(s + 'T00:00:00+07:00') / 1000;
@@ -279,6 +281,7 @@ const live = {
   rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=*&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
     .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved), ...Object.fromEntries(DIV.map(([k, f]) => [k, f(r[k])])) })),
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
+  problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
 export const api = demoName != null ? (await import('./demo.js')).makeDemo(demoName) : live;
 
@@ -294,7 +297,7 @@ export function chrome(page) {
   here = page;
   const q = demoName != null ? '?demo=' + encodeURIComponent(demoName) : '';
   const link = (href, name) => h('a', { href: href + q, 'aria-current': page === href ? 'page' : null }, name);
-  $('nav').replaceChildren(link('index.html', 'ภาพรวม'), link('log.html', 'Log'));
+  $('nav').replaceChildren(link('index.html', 'ภาพรวม'), link('log.html', 'Log'), link('problems.html', 'บันทึกปัญหา'));
   if (demoName != null) $('nav').append(h('a', { href: page }, 'ออกจากข้อมูลจำลอง'));
   else if (loggedIn()) $('nav').append(h('button', { type: 'button', onclick: async () => { await logout(); location.reload(); } }, 'ออกจากระบบ'));
   if (demoName != null) {

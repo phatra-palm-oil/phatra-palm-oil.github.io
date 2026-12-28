@@ -27,8 +27,8 @@ header, .station, .values, .past, .kit, .logpage, .gate, footer { padding-inline
 /* แถบบนและเส้นทางข้อมูล */
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 52px; padding-top: 8px; background: var(--lagoon); color: var(--lagoon-ink); }
 h1 { font-size: 1.0625rem; font-weight: 600; margin-right: auto; }
-nav { display: flex; align-items: center; gap: 2px; margin-inline: -10px; }
-nav a, nav button { padding: 10px; border: 0; background: none; color: var(--lagoon-dim); font: inherit; font-size: .9375rem; text-decoration: none; cursor: pointer; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-inline: -10px; }
+nav a, nav button { padding: 10px; border: 0; background: none; color: var(--lagoon-dim); font: inherit; font-size: .9375rem; text-decoration: none; white-space: nowrap; cursor: pointer; }
 nav a[aria-current] { color: var(--lagoon-ink); font-weight: 600; box-shadow: inset 0 -3px var(--ok); }
 nav a:hover, nav button:hover { color: var(--lagoon-ink); }
 .station { background: var(--lagoon); color: var(--lagoon-ink); padding-block: 18px 26px; }
@@ -61,7 +61,7 @@ nav a:hover, nav button:hover { color: var(--lagoon-ink); }
 .link.on:nth-child(4)::after { animation-delay: .5s; } .link.on:nth-child(6)::after { animation-delay: 1s; }
 @keyframes flow { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 40% { left: calc(100% - 8px); opacity: 1; } 48%, 100% { left: calc(100% - 8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .link.on::after { display: none; } }
-@media (max-width: 345px) { .sensors .art { grid-template-columns: repeat(4, 16px); gap: 2px; } .node svg { width: 36px; height: 36px; } .link { margin-inline: 2px; } }
+@media (max-width: 345px) { nav { margin-inline: -7px; } nav a, nav button { padding-inline: 7px; } .sensors .art { grid-template-columns: repeat(4, 16px); gap: 2px; } .node svg { width: 36px; height: 36px; } .link { margin-inline: 2px; } }
 
 /* ค่าล่าสุด */
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -132,6 +132,17 @@ button.main, #more { padding: 9px 18px; border: 1px solid var(--act); border-rad
 .log { max-height: 72vh; max-height: 72dvh; } .log table { min-width: 100%; }
 .log .st { text-align: left; } .log td.st small { display: block; color: var(--warn-ink); }
 .log .day th, .log .gap th { text-align: left; background: var(--soft); font-weight: 600; } .log .gap th { background: var(--bg); color: var(--warn-ink); font-weight: 500; } .log [colspan] span { position: sticky; left: 10px; }
+
+/* บันทึกปัญหา */
+.sum { margin-top: 14px; font-weight: 600; }
+#events h3 { margin-top: 28px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); font-size: 1rem; }
+#events ul { margin: 0; padding: 0; list-style: none; }
+.event { display: grid; gap: 2px 28px; padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
+.event p { max-width: 62ch; } .event .time { font-variant-numeric: tabular-nums; } .event .time small { margin-left: 8px; color: var(--dim); }
+.event .state { white-space: normal; font-weight: 600; } #events .why { color: var(--dim); } .event .lost { font-weight: 500; }
+.event .memo { margin-top: 4px; padding-left: 10px; border-left: 3px solid var(--c1); }
+#events + .how { margin-top: 18px; }
+@media (min-width: 760px) { .event { grid-template-columns: 13rem minmax(0, 1fr) 13rem; } .event .time small { display: block; margin: 0; } .event .lost { text-align: right; } }
 
 /* ล็อกอิน ข้อมูลจำลอง ท้ายหน้า */
 .gate { padding-block: 40px; } .gate form { display: grid; max-width: 340px; gap: 6px; margin: 18px 0; } .gate label { margin-top: 8px; font-weight: 500; } .gate button { margin-top: 12px; } .gate p { max-width: 60ch; margin-top: 8px; color: var(--dim); } .gate .error, .gate .error p { color: var(--bad-ink); } .gate .error ol { margin-top: 6px; padding-left: 1.3em; color: var(--ink); } .gate .error li { margin-top: 4px; } .gate .check { display: flex; align-items: center; gap: 8px; font-weight: 400; } .gate input[readonly] { color: var(--dim); background: var(--soft); }

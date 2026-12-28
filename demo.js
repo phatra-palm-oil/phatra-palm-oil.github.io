@@ -1,5 +1,5 @@
 // ข้อมูลจำลองสำหรับทดสอบหน้าเว็บ สร้างในเบราว์เซอร์ทั้งหมด ไม่อ่านและไม่เขียนฐานข้อมูลจริง
-// การคำนวณ latest, history, csv ทำแบบเดียวกับฟังก์ชันใน Supabase (ไฟล์ supabase_setup.sql ของโปรเจค)
+// การคำนวณ latest, history, csv, problems ทำแบบเดียวกับฟังก์ชันใน Supabase (ไฟล์ supabase_setup.sql ของโปรเจค)
 const DAY = 86400, TZ = 7 * 3600, SLOT = 300;
 const midnight = t => Math.floor((t + TZ) / DAY) * DAY - TZ;
 const SCENES = [
@@ -54,6 +54,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       if (scene === 'nostatus') Object.assign(row, { sensors: null, headUp: null, bus: null, mode: null, headFw: null, ages: null });
       if (scene === 'searching') Object.assign(row, NONE, { sensors: 0, headUp: 41, bus: null, mode: 0, headFw: 3, ages: [null, null, null, null, null, null, null] });
     }
+    if (back > 50 && back < 51.6) row.rssi = -83 - (at / SLOT) % 5;                     // 2 วันก่อน WiFi อ่อน
     if (scene === 'backfill' && back > 0.4 && back < 4.3) Object.assign(row, { rssi: null, apSsid: null, apMac: null, apIp: null, saved: end - 1400 });
     rows.push(row);
   }
@@ -122,6 +123,68 @@ export function history(rows, from, to, step, rain) {
   return out;
 }
 
+// ---------- บันทึกปัญหา ----------
+export function makeBoots(scene, now) {          // การเปิดเครื่องของเกตเวย์ เรียงจากเก่าไปใหม่
+  const end = Math.floor(now / SLOT) * SLOT, fw = '1.3.1';
+  return [{ boot: end - 31 * DAY - 3000, fw, reset: 1 }, { boot: end - 12.3 * DAY + 77, fw, reset: 3 }, { boot: end - (9 * 24 + 2) * 3600 - 130, fw, reset: 1 },
+    ...(scene === 'wait' ? [{ boot: Math.floor(now) - 100, fw, reset: 1 }] : [])];
+}
+export const makeNotes = now => [{ at: Math.floor(now / SLOT) * SLOT - (9 * 24 + 5) * 3600, note: 'ไฟดับทั้งโรงงาน (ตัวอย่างหมายเหตุที่คนเขียนเอง)' }];
+
+// ต้องคิดแบบเดียวกับ public.problems ในฐานข้อมูล ความหมายของแต่ละช่องอยู่ที่นั่น
+const lostIds = r => r.age != null && r.age <= 60 && r.sensors != null;
+const BAD = {                                    // แต่ละรอบเข้าข่ายไหม คืนบิตของเซนเซอร์ที่โดน (0 = ไม่เจาะจง) ไม่เข้าข่ายคืน null
+  late: r => r.saved - r.at > 600 ? 0 : null,
+  head: r => r.age == null || r.age > 60 ? 0 : null,
+  sensor: r => lostIds(r) && (r.sensors & 127) !== 127 ? 127 & ~r.sensors : null,
+  gas: r => lostIds(r) && ((r.gas7 == null) * 16 | (r.gas8 == null) * 32 | (r.gas9 == null) * 64) & r.sensors || null,
+  wifi: r => r.rssi != null && r.rssi < -80 ? 0 : null,
+};
+export function problems(rows, from, to, now, boots, notes) {
+  const last = rows.at(-1), off = !!last && now - last.at > 3 * SLOT + 60, ev = [], holes = [];
+  const hole = (prev, next, b, n, fw) => {
+    const x = boots.filter(y => y.boot > prev && y.boot <= next);
+    holes.push([prev, next]);
+    ev.push({ kind: 'gap', a: prev + SLOT, b, n, fw, ...(x.length && { boot: x[0].boot, reset: x[0].reset, times: x.length }) });
+  };
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i - 1], r = rows[i];
+    if (r.at - p.at > 1.5 * SLOT) hole(p.at, r.at, r.at - SLOT, Math.round((r.at - p.at) / SLOT) - 1, r.fw !== p.fw ? r.fw : null);
+  }
+  if (off) hole(last.at, now, null, Math.floor((now - last.at) / SLOT), null);
+  for (const [kind, test] of Object.entries(BAD)) {
+    const runs = [];
+    for (const r of rows) {
+      const ids = test(r);
+      if (ids == null) continue;
+      if (!runs.length || r.at - runs.at(-1).at(-1).r.at > 3600) runs.push([]);
+      runs.at(-1).push({ r, ids });
+    }
+    for (const run of runs.filter(x => x.length >= (kind === 'wifi' || kind === 'gas' ? 3 : 1))) {
+      const b = run.at(-1).r.at;
+      ev.push({ kind, a: run[0].r.at, b: b < last.at || off || kind === 'late' ? b : null, n: run.length, ids: run.reduce((x, y) => x | y.ids, 0) || null,
+        ...(kind === 'wifi' && { lo: Math.min(...run.map(x => x.r.rssi)) }),
+        ...(kind === 'late' && { back: Math.max(...run.map(x => x.r.saved)), nowifi: run.filter(x => x.r.rssi == null).length }) });
+    }
+  }
+  for (const y of boots) {
+    const was = rows.filter(r => r.at < y.boot).at(-1);
+    if (was && was.fw === y.fw && !holes.some(([a, b]) => y.boot > a && y.boot <= b)) ev.push({ kind: 'restart', a: y.boot, b: y.boot, n: 0, boot: y.boot, reset: y.reset, times: 1 });
+  }
+  const up = rows.filter(r => r.headUp != null);
+  for (let i = 1; i < up.length; i++) {
+    const d = (up[i - 1].headUp + up[i].at - up[i - 1].at - up[i].headUp + 131072) % 65536, at = up[i].at - up[i].headUp;
+    if (Math.min(d, 65536 - d) > 120) ev.push({ kind: 'headboot', a: at, b: at, n: 0 });
+  }
+  const till = Math.min(to, now - 60), mine = rows.filter(r => r.at >= from && r.at < till), order = (x, y) => y.a - x.a || (x.kind < y.kind ? -1 : 1);
+  return { now: Math.floor(now), born: rows.length ? rows[0].at : null, since: boots.length ? boots[0].boot : null,
+    slots: rows.length ? Math.max(0, Math.ceil(till / SLOT) - Math.ceil(Math.max(from, rows[0].at) / SLOT)) : 0, rows: mine.length, silent: mine.filter(r => BAD.head(r) != null).length,
+    list: ev.filter(v => v.a < to && (v.b ?? now) >= from).sort(order).map(v => {
+      const note = notes.filter(t => (t.kind ?? v.kind) === v.kind && t.at >= v.a - SLOT && t.at <= (v.b ?? now) + SLOT).map(t => t.note).join(' ');
+      return Object.fromEntries(Object.entries({ ...v, note: note || null }).filter(([, x]) => x != null));
+    }) };
+}
+
 const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
   'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm)', 'ก๊าซ NO2 ID 8 (ppm ค่าดิบหาร 10)', 'ก๊าซ SO2 ID 9 (ppm ค่าดิบหาร 10)',
   'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านสถานีตรวจวัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์เกตเวย์', 'สถานีตรวจวัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดสถานีตรวจวัด', 'เฟิร์มแวร์สถานีตรวจวัด',
@@ -153,5 +216,6 @@ export function makeDemo(name) {
     history: async (from, to, step, rain) => history(get(), from, to, step, rain),
     rows: async (from, to, limit) => get().filter(r => r.at >= from && r.at < to).reverse().slice(0, limit),
     csv: async (from, to, head) => csv(get(), from, to, head, 'ข้อมูลจำลอง: '),
+    problems: async (from, to) => { const now = Date.now() / 1000; return problems(get(), from, to, now, ['empty', 'never', 'ask'].includes(scene) ? [] : makeBoots(scene, now), makeNotes(now)); },
   };
 }
