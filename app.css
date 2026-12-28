@@ -145,7 +145,7 @@ button.main, #more { padding: 9px 18px; border: 1px solid var(--act); border-rad
 @media (min-width: 760px) { .event { grid-template-columns: 13rem minmax(0, 1fr) 13rem; } .event .time small { display: block; margin: 0; } .event .lost { text-align: right; } }
 
 /* ล็อกอิน ข้อมูลจำลอง ท้ายหน้า */
-.gate { padding-block: 40px; } .gate > p, .gate li { max-width: 60ch; } .gate p { margin-top: 8px; color: var(--dim); } .gate > * + .main, .gate > .check { margin-top: 14px; } .gate .error { max-width: 60ch; margin-top: 12px; color: var(--bad-ink); } .gate .error:empty { display: none; }
+.gate { padding-block: 40px; } .gate > p, .gate li { max-width: 60ch; } .gate p { margin-top: 8px; color: var(--dim); } .gate > * + .main, .gate > .check { margin-top: 14px; } .gate .error { max-width: 60ch; margin-top: 12px; color: var(--bad-ink); } .gate .error:empty { display: none; } .gate .error p { color: inherit; } .gate .error ol { margin-top: 6px; padding-left: 1.3em; color: var(--ink); } .gate .error li { margin-top: 4px; }
 .gate form { display: grid; max-width: 340px; gap: 6px; margin: 18px 0; } .gate form label { margin-top: 8px; font-weight: 500; } .gate form button { margin-top: 12px; }
 .gate .check { display: flex; align-items: center; gap: 8px; width: fit-content; } .gate .fine { font-size: .875rem; } .gate > .main { width: 100%; max-width: 400px; padding-block: 12px; }
 .plain { padding: 0; border: 0; background: none; color: var(--act); font: inherit; text-decoration: underline; cursor: pointer; }
