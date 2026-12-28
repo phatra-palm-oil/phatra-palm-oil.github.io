@@ -1,5 +1,5 @@
-import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=2';
-import { Chart } from './chart.js?v=2';
+import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=3';
+import { Chart } from './chart.js?v=3';
 
 let data = null, loadedAt = 0, failed = '', range = '24h', day = null, shownFor = '';
 const now = () => data ? data.now + (performance.now() - loadedAt) / 1000 : Date.now() / 1000;
@@ -38,10 +38,10 @@ function verdict(s, t) {                         // [หัวข้อ, เว�
   const names = SENSORS.filter(x => s.lost.includes(x[0])).map(x => `ID ${x[0]} (${x[1]})`).join(', ');
   switch (s.kind) {
     case 'empty': return data.ask ? ['เกตเวย์รออนุมัติ', '', 'เกตเวย์ ' + asking(t)]
-      : ['ยังไม่มีข้อมูล', '', 'ยังไม่มีเกตเวย์ติดต่อเข้ามา'];
-    case 'board': return ['เกตเวย์ออฟไลน์', old, `เกตเวย์ติดต่อมาครั้งสุดท้าย ${seen}`];
+      : ['ยังไม่มีข้อมูล', '', 'ยังไม่มีเกตเวย์ติดต่อเข้ามา เกตเวย์ที่ใช้เฟิร์มแวร์ 1.3.1 ขึ้นไปจะขออนุมัติเข้ามาเองเมื่อต่ออินเทอร์เน็ตได้'];
+    case 'board': return ['เกตเวย์ออฟไลน์', old, `เกตเวย์ติดต่อมาครั้งสุดท้าย ${seen} ตรวจไฟเลี้ยงและอินเทอร์เน็ต (WiFi) ของเกตเวย์`];
     case 'wait': return [last ? 'เกตเวย์กลับมาแล้ว รอข้อมูล' : 'เกตเวย์เชื่อมต่อแล้ว รอข้อมูลรอบแรก', newest ? old : '', `เกตเวย์ติดต่อมาเมื่อ ${seen} จะส่งข้อมูลรอบถัดไปเวลา ${clock(Math.ceil(t / SLOT) * SLOT)} น.`];
-    case 'head': return ['สถานีตรวจวัดไม่ตอบ', old, `เกตเวย์ออนไลน์อยู่ แต่${headMessage(last.msg)}`];
+    case 'head': return ['สถานีตรวจวัดไม่ตอบ', old, `เกตเวย์ออนไลน์อยู่ แต่${headMessage(last.msg)} ตรวจไฟเลี้ยงของสถานีตรวจวัด DTU ทั้งสองตัว และเสาอากาศ`];
     case 'nostatus': return ['อ่านค่าได้ แต่ไม่รู้สถานะเซนเซอร์', fresh, 'รอบล่าสุดสถานีตรวจวัดไม่ส่งข้อมูลสถานะมา รอรอบถัดไป'];
     case 'sensors': return last.mode === 0 ? ['สถานีตรวจวัดกำลังหาเซนเซอร์', fresh, 'สถานีตรวจวัดเพิ่งเริ่มทำงาน ปกติใช้เวลาไม่กี่นาที']
       : [`เซนเซอร์ไม่ตอบ ${s.lost.length} ตัว`, fresh, `${names} ไม่ตอบสถานีตรวจวัด ค่าของตัวอื่นเป็นปัจจุบัน`];
