@@ -1,4 +1,4 @@
-import { h, $, api, SENSORS, SLOT, num, clock, stamp, longDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=7';
+import { h, $, api, SENSORS, SLOT, num, clock, stamp, longDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=8';
 
 // ---------- ข้อความของแต่ละเหตุการณ์ ชนิดและความหมายของแต่ละช่องอยู่ที่ public.problems ในฐานข้อมูล ----------
 const RESET = { 1: 'ไฟเลี้ยงเกตเวย์ดับ หรือมีคนกดปุ่ม RESET', 3: 'โปรแกรมของเกตเวย์สั่งรีสตาร์ทเอง เช่น ค้างเกิน 10 นาที หรือเพิ่งบันทึกหน้าตั้งค่า', 9: 'ไฟเลี้ยงเกตเวย์ตก' };

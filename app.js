@@ -294,7 +294,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=7')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=8')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -449,30 +449,39 @@ async function openLink() {
     if (e.status === 410 && link.token && loggedIn() && session.viewer) return leave();      // ลิงก์ใช้ไปแล้ว แต่เครื่องนี้เข้าสู่ระบบอยู่: เข้าหน้าเว็บเลย
     return draw('link', h('h2', {}, e.status === 410 ? 'ไม่สามารถใช้งานได้แล้ว' : e.status === 409 ? 'ยังอนุมัติไม่ได้' : 'ไม่สามารถเปิดลิงก์ได้'), h('p', {}, failed(e, dead)), home('ไปหน้าเข้าสู่ระบบ'));
   }
-  const able = await CAN, none = h('p', { class: 'error' }, NO_READER, !HANDHELD && link.token && ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน');
-  if (link.code) {                               // ตำแหน่งของโทรศัพท์เก็บไว้เทียบกับตำแหน่งของจอ (ผู้ใช้ขอ 28 ธ.ค. 2569)
-    const refused = memo(sessionStorage, DENIED) === link.code;
-    memo(sessionStorage, DENIED, null);
-    const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job,
-      first: () => locate().then(x => ({ gps: HANDHELD, lat: x.p_lat, lon: x.p_lon, acc: x.p_acc }), e => {
-        if (e.why === 'denied' && IOS) memo(sessionStorage, DENIED, link.code);                                // Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง
-        if (memo(sessionStorage, DENIED)) location.reload();
-        throw e;
-      }),
-      say: e => e instanceof NoSpot ? help(e, 'อนุมัติ') : e.status === 422 ? help({ why: 'denied' }, 'อนุมัติ') : failed(e, dead) || NO_SCAN,
-      work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) });
-    draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
-      h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
-      box ? [h('p', {}, ASK.replace('เข้า\u2060สู่\u2060ระบบ', 'อนุมัติ\u2060')), box.parts] : none, home('ไม่อนุมัติ'));
-    if (box) refused ? box.tell(new NoSpot('denied')) : box.ready();
-    return;
-  }
-  draw('link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${d.email}`),
-    h('p', {}, 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),
+  return link.token ? enrol(job, d.email, dead) : approve(job, d, dead);
+}
+// อนุมัติให้จออื่นเข้าสู่ระบบ ต้องได้ตำแหน่งของโทรศัพท์ก่อน เก็บไว้เทียบกับตำแหน่งของจอ (ผู้ใช้ขอ 28 ธ.ค. 2569)
+async function approve(job, d, dead) {
+  const able = await CAN, refused = memo(sessionStorage, DENIED) === link.code;
+  memo(sessionStorage, DENIED, null);
+  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job,
+    first: () => locate().then(x => ({ gps: HANDHELD, lat: x.p_lat, lon: x.p_lon, acc: x.p_acc }), e => {
+      if (e.why === 'denied' && IOS) memo(sessionStorage, DENIED, link.code);                                // Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง
+      if (memo(sessionStorage, DENIED)) location.reload();
+      throw e;
+    }),
+    say: e => e instanceof NoSpot ? help(e, 'อนุมัติ') : e.status === 422 ? help({ why: 'denied' }, 'อนุมัติ') : failed(e, dead) || NO_SCAN,
+    work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) });
+  draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
+    h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
+    box ? [h('p', {}, ASK.replace('เข้า\u2060สู่\u2060ระบบ', 'อนุมัติ\u2060')), box.parts] : h('p', { class: 'error' }, NO_READER), home('ไม่อนุมัติ'));
+  if (box) refused ? box.tell(new NoSpot('denied')) : box.ready();
+}
+// ลงทะเบียนเครื่องนี้ มาจากลิงก์เชิญ หรือมาจากการใส่รหัสผ่านเดิมถูก (old) ซึ่งข้ามไม่ได้ เพราะฐานข้อมูลไม่ให้การเข้าด้วยรหัสผ่านเห็นข้อมูล
+async function enrol(job, email, dead, old) {
+  const able = await CAN;
+  draw(old ? 'enrol' : 'link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${email}`),
+    h('p', {}, old ? 'กรุณาลงทะเบียนการสแกนนิ้วหรือใบหน้าก่อนเข้าใช้งาน หลังจากนี้ท่านจะเข้าสู่ระบบด้วยการสแกนบนอุปกรณ์เครื่องนี้เท่านั้น และรหัสผ่านเดิมจะใช้ไม่ได้อีก'
+      : 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),
     able ? scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'รองรับ Touch ID, Face ID, Windows Hello และการล็อกหน้าจอของ Android', name: 'สแกนเพื่อลงทะเบียน', job, work: s => arrive(s),
-      say: e => failed(e, dead) || (e.name === 'InvalidStateError' ? 'อุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาเข้าสู่ระบบได้เลย' : 'ยังไม่ได้ลงทะเบียน กรุณาลองอีกครั้ง หากไม่มีหน้าต่างให้สแกน ' + NO_LOCK) }).parts : none, home('ไปหน้าเข้าสู่ระบบ'));
+      say: e => failed(e, dead) || (e.name === 'InvalidStateError' ? 'อุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาเข้าสู่ระบบได้เลย' : 'ยังไม่ได้ลงทะเบียน กรุณาลองอีกครั้ง หากไม่มีหน้าต่างให้สแกน ' + NO_LOCK) }).parts
+      : h('p', { class: 'error' }, NO_READER, !HANDHELD && ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน'), home(old ? 'ยกเลิก' : 'ไปหน้าเข้าสู่ระบบ'));
 }
 
+// คนที่ยังใช้รหัสผ่านเดิม: เครื่องที่สแกนไม่ได้ลงทะเบียนไม่ได้ จึงไม่มีช่องให้ใส่รหัสผ่าน
+const unlisted = able => able ? ['ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword)]
+  : 'หากยังไม่ได้ลงทะเบียนอุปกรณ์ กรุณาเปิดเว็บไซต์นี้บนโทรศัพท์ของท่าน แล้วเข้าสู่ระบบด้วยรหัสผ่านเดิมเพื่อลงทะเบียน';
 const AUTO = 'krabi-lora-auto', BYE = 'krabi-lora-bye';
 const memo = (box, key, value) => { try { return value === undefined ? box.getItem(key) : value === null ? box.removeItem(key) : box.setItem(key, value); } catch { return null; } };
 async function login() {
@@ -483,7 +492,7 @@ async function login() {
   const able = await CAN;
   if (!able && !HANDHELD) return byPhone();
   if (loggedIn()) return;                        // แท็บอื่นเข้าสู่ระบบไปแล้วระหว่างรอ
-  const job = prepare({}), old = h('p', { hidden: true }, 'ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword));
+  const job = prepare({}), old = h('p', { hidden: true }, unlisted(able));
   const box = scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'ใช้ได้เฉพาะอุปกรณ์ที่ลงทะเบียนไว้แล้ว', name: 'สแกนนิ้ว / ใบหน้า เพื่อเข้าสู่ระบบ', job, say: e => failed(e) || NO_SCAN,
     work: s => arrive(s) });
   const auto = h('input', { type: 'checkbox', checked: memo(localStorage, AUTO) === '1', onchange: () => memo(localStorage, AUTO, auto.checked ? '1' : null) });
@@ -492,14 +501,14 @@ async function login() {
   const left = memo(sessionStorage, BYE);        // เพิ่งกดออกจากระบบ ไม่ต้องสแกนให้เอง
   memo(sessionStorage, BYE, null);
   if (able && auto.checked && !left && !document.hidden) box.go(true);
-  old.hidden = !(await job.info.catch(() => ({}))).password;
+  old.hidden = !able || !(await job.info.catch(() => ({}))).password;                                        // โทรศัพท์ที่ยังไม่ตั้งล็อกหน้าจอ: ข้อความด้านบนบอกให้ตั้งก่อนแล้ว
 }
 
 // ทีวีหรือคอมที่สแกนไม่ได้: ขึ้น QR ให้โทรศัพท์ที่ลงทะเบียนแล้วอนุมัติ ถามผลทุก 3 วินาที ครบ 2 รอบ (10 นาที) แล้วหยุด รอให้กดขอใหม่
 let waiting = 0;
 async function byPhone() {
   const mine = ++waiting, on = () => mine === waiting && $('gate').dataset.page === 'phone' && !loggedIn(), able = await CAN;
-  const foot = [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, 'ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword)), demoLink()];
+  const foot = [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, unlisted(able)), demoLink()];
   const show = (...kids) => draw('phone', h('h2', {}, 'เข้าสู่ระบบด้วยโทรศัพท์'), kids, foot);
   show(h('p', {}, 'กำลังเตรียม QR'));
   pass({ do: 'start' }).then(d => { if ($('old')) $('old').hidden = !d.password; }, () => {});
@@ -532,17 +541,22 @@ function byPassword() {
     e.preventDefault();
     button.disabled = true;
     error.replaceChildren();
-    try {                                        // ใช้ได้ชั่วคราวจนกว่าเจ้าของบัญชีจะลงทะเบียนเครื่องแรก (ฐานข้อมูลตรวจเอง)
-      const me = email.value.trim();
-      arrive({ ...await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: me, password: password.value }) }), email: me });
+    try {                                        // รหัสผ่านถูกแล้วต้องลงทะเบียนเครื่องนี้ทันที (ผู้ใช้กำหนด 28 ธ.ค. 2569) ลงทะเบียนแล้วรหัสผ่านเดิมใช้ไม่ได้อีก
+      const s = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: email.value.trim(), password: password.value }) });
+      const token = await request('/rest/v1/rpc/scan_claim', { method: 'POST', body: '{}' }, s.access_token);
+      request('/auth/v1/logout?scope=local', { method: 'POST' }, s.access_token).catch(() => {});             // ใช้แค่ขอลงทะเบียน ดูข้อมูลไม่ได้
+      if (!token) throw new ApiError(403, 'ไม่ได้รับเชิญ');
+      const job = prepare({ token });
+      await enrol(job, (await job.info).email, TOO_LATE, true);
     }
     catch (x) {
       button.disabled = false;
       error.replaceChildren(x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง หากบัญชีนี้ลงทะเบียนอุปกรณ์แล้ว กรุณาเข้าสู่ระบบด้วยการสแกน'
-        : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x));
+        : x.status === 403 ? 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล ' + ADMIN : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x));
     }
   };
-  draw('password', h('h2', {}, 'เข้าสู่ระบบด้วยรหัสผ่าน'), h('p', {}, 'สำหรับบัญชีที่ยังไม่ได้ลงทะเบียนอุปกรณ์เท่านั้น'),
+  draw('password', h('h2', {}, 'เข้าสู่ระบบด้วยรหัสผ่าน'), h('p', {}, 'สำหรับบัญชีที่ยังไม่ได้ลงทะเบียนอุปกรณ์เท่านั้น เมื่อเข้าสู่ระบบแล้ว ต้องลงทะเบียนการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้ทันที'),
+    !HANDHELD && h('p', {}, 'แนะนำให้ทำบนโทรศัพท์ เพราะโทรศัพท์ที่ลงทะเบียนแล้วใช้อนุมัติอุปกรณ์อื่นได้'),
     h('form', { onsubmit: submit }, h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, error, button), h('p', {}, plain('กลับไปเข้าสู่ระบบด้วยการสแกน', login)));
 }
 
@@ -555,7 +569,7 @@ export function gate() {
   if (!configured) draw('off', h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, ADMIN), demoLink());
   else if (link) { if (IN_APP) outside(); else openLink(); }
   else if (loggedIn()) draw('no', h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ ${ADMIN}`), demoLink());
-  else if (!/login|phone|password|place|outside/.test($('gate').dataset.page)) login();                              // หน้าเข้าสู่ระบบขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังทำ
+  else if (!/login|phone|password|enrol|place|outside/.test($('gate').dataset.page)) login();                              // หน้าเข้าสู่ระบบขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังทำ
   return false;
 }
 export const trouble = e => e.status === 0
