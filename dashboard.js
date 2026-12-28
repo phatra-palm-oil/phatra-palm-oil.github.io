@@ -1,5 +1,5 @@
-import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=9';
-import { Chart } from './chart.js?v=9';
+import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=10';
+import { Chart } from './chart.js?v=10';
 
 let data = null, loadedAt = 0, failed = '', range = '24h', day = null, shownFor = '';
 const now = () => data ? data.now + (performance.now() - loadedAt) / 1000 : Date.now() / 1000;

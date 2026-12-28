@@ -294,7 +294,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=9')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=10')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -371,7 +371,7 @@ const failed = (e, link) => e.status === 410 ? link || 'หมดเวลาแ
   : e.status === 401 ? 'ไม่สามารถยืนยันตัวตนได้ กรุณาสแกนอีกครั้ง'
   : e.status === 409 ? 'กรุณาเชื่อมต่อโทรศัพท์กับ Wi-Fi หรืออินเทอร์เน็ตเดียวกับอุปกรณ์นั้น แล้วสแกน QR อีกครั้ง'      // ปกติไม่ขึ้น ผู้ใช้ให้ใช้คนละเครือข่ายได้ (private.web_rule.near = false)
   : e.status != null ? trouble(e) : '';
-const NO_SCAN = 'ไม่สามารถสแกนได้ หรือการสแกนถูกยกเลิก หากอุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาลองอีกครั้ง หากยังไม่ได้ลงทะเบียน ' + ADMIN;
+const NO_SCAN = 'ไม่สามารถสแกนได้ หรือการสแกนถูกยกเลิก หากอุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาลองอีกครั้ง หากยังไม่ได้ลงทะเบียน ';
 const NO_LOCK = 'กรุณาตั้งค่าการล็อกหน้าจอของอุปกรณ์ (ลายนิ้วมือ ใบหน้า หรือ PIN) และเปิดเว็บไซต์ด้วย Chrome หรือ Safari แล้วลองอีกครั้ง', NO_READER = 'อุปกรณ์เครื่องนี้ยังสแกนนิ้วหรือใบหน้าไม่ได้ ' + NO_LOCK;
 
 // ---------- ขั้นสุดท้ายก่อนเข้าเว็บ: แจ้งตำแหน่ง ----------
@@ -473,7 +473,7 @@ function vouch(act) {
 // อนุมัติให้จออื่นเข้าสู่ระบบ
 async function approve(job, d, dead) {
   const able = await CAN, near = vouch('อนุมัติ');
-  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job, first: near.first, say: e => near.say(e) || failed(e, dead) || NO_SCAN,
+  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job, first: near.first, say: e => near.say(e) || failed(e, dead) || NO_SCAN + ADMIN,
     work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) });
   draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
     h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
@@ -510,11 +510,11 @@ async function login() {
   if (!able && !HANDHELD) return byPhone();
   if (loggedIn()) return;                        // แท็บอื่นเข้าสู่ระบบไปแล้วระหว่างรอ
   const job = prepare({}), old = h('p', { hidden: true }, unlisted());
-  const box = scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'ใช้ได้เฉพาะอุปกรณ์ที่ลงทะเบียนไว้แล้ว', name: 'สแกนนิ้ว / ใบหน้า เพื่อเข้าสู่ระบบ', job, say: e => failed(e) || NO_SCAN,
+  const box = scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'ใช้ได้เฉพาะอุปกรณ์ที่ลงทะเบียนไว้แล้ว', name: 'สแกนนิ้ว / ใบหน้า เพื่อเข้าสู่ระบบ', job, say: e => failed(e) || NO_SCAN + 'กรุณาเลือกวิธีเข้าสู่ระบบด้านล่าง',
     work: s => arrive(s) });
   const auto = h('input', { type: 'checkbox', checked: memo(localStorage, AUTO) === '1', onchange: () => memo(localStorage, AUTO, auto.checked ? '1' : null) });
   draw('login', h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'), able ? [...box.parts, h('p', { class: 'fine' }, 'รองรับ Touch ID, Face ID และ Windows Hello'), h('label', { class: 'check' }, auto, 'สแกนอัตโนมัติเมื่อเปิดหน้านี้')] : h('p', { class: 'error' }, NO_READER),
-    h('p', {}, 'อุปกรณ์เครื่องนี้สแกนไม่ได้: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', () => byPhone())), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`), demoLink());
+    h('p', {}, 'ถ้าอุปกรณ์นี้ไม่ได้ลงทะเบียน: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', () => byPhone())), old, h('p', {}, `หากต้องการเพิ่มอุปกรณ์ ${ADMIN}`), demoLink());
   const left = memo(sessionStorage, BYE);        // เพิ่งกดออกจากระบบ ไม่ต้องสแกนให้เอง
   memo(sessionStorage, BYE, null);
   if (able && auto.checked && !left && !document.hidden) box.go(true);
