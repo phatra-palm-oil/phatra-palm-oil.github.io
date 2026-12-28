@@ -135,7 +135,7 @@ async function request(path, options = {}, bearer) {
   const text = await r.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { /* ไม่ใช่ JSON */ }
-  if (!r.ok) throw new ApiError(r.status, (body && (body.msg || body.message || body.error_description)) || 'HTTP ' + r.status);
+  if (!r.ok) throw new ApiError(r.status, 'HTTP ' + r.status);
   return body;
 }
 const keep = (s, email) => save({ access: s.access_token, refresh: s.refresh_token, until: Date.now() / 1000 + s.expires_in, email,
@@ -393,8 +393,7 @@ export function gate() {
   if (!invite && !loggedIn() && $('password')) return false;                                                   // ฟอร์มขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังพิมพ์
   const demo = h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง');
   if (!configured) {
-    $('gate').replaceChildren(h('h2', {}, 'เว็บไซต์ยังไม่ได้เชื่อมต่อฐานข้อมูล'),
-      h('p', {}, 'กรุณาระบุ Supabase URL และ publishable key ในไฟล์ config.js เพื่อเปิดให้เข้าสู่ระบบ'), h('p', {}, demo));
+    $('gate').replaceChildren(h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, 'กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
     return false;
   }
   if (invite) { openInvite(); return false; }
@@ -414,9 +413,9 @@ export function gate() {
     h('p', {}, 'หากยังไม่มีบัญชีหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
   return false;
 }
-export const trouble = e => e.status === 0
-  ? 'ไม่สามารถติดต่อฐานข้อมูลได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของอุปกรณ์ หากใช้งานเว็บไซต์อื่นได้ตามปกติ กรุณาแจ้งผู้ดูแลระบบ (โปรเจกต์ Supabase อาจถูกพักการทำงาน ตรวจสอบได้ที่ supabase.com/dashboard)'
-  : e.status === 540 ? 'โปรเจกต์ Supabase ถูกพักการทำงาน กรุณาแจ้งผู้ดูแลระบบให้เปิดใช้งานที่ supabase.com/dashboard' : `เกิดข้อผิดพลาดจากฐานข้อมูล: ${e.message}`;
+// คนดูต้องไม่เห็นข้อมูลทางเทคนิคไม่ว่ากรณีใด (ผู้ใช้กำหนด 28 ธ.ค. 2569): ห้ามแสดงชื่อระบบเบื้องหลัง รหัสข้อผิดพลาด หรือข้อความที่เซิร์ฟเวอร์ตอบ
+export const trouble = e => (e.status === 0 ? 'ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ตของอุปกรณ์แล้วลองอีกครั้ง'
+  : 'ระบบไม่พร้อมใช้งานชั่วคราว กรุณาลองอีกครั้งภายหลัง') + ' หากยังไม่สำเร็จ กรุณาติดต่อผู้ดูแลระบบ';
 
 // ---------- เริ่มนับเวลาที่เปิดหน้า ----------
 if (demoName == null) {
