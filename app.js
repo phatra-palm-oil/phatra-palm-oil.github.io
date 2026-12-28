@@ -40,23 +40,9 @@ export const MEASURES = {
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
   [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ NO2'], [9, 'ก๊าซ SO2'],
 ];
-// HEAD_MODE กับ headMessage ไม่ใช้แล้ว เหลือไว้ให้หน้าเว็บรุ่นเก่าที่เบราว์เซอร์จำไว้ (ไม่เกิน 10 นาที) ยังเปิดได้
-export const HEAD_MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิมอย่างเดียว'];
 const COMPASS = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
 export const compass = deg => COMPASS[Math.round(deg / 45) % 8];
 export const num = (v, d = 0) => v == null ? '–' : (+v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-
-export function headMessage(msg) {
-  if (!msg) return 'ไม่มีข้อความ';
-  if (msg === 'OK') return 'อ่านได้ปกติ';
-  if (msg === 'No reply') return 'ไม่มีคำตอบจากสถานีตรวจวัด';
-  if (msg === 'Reading...') return 'กำลังอ่านครั้งแรก';
-  if (msg === 'DTU 9600 OK') return 'DTU อยู่ในโหมดตั้งค่า กดปุ่ม Mode ที่ DTU จนไฟ M1/M0 ดับทั้งคู่';
-  if (msg === 'DTU set failed') return 'ตั้งค่า DTU ไม่สำเร็จ เกตเวย์จะลองใหม่เอง';
-  if (msg.startsWith('Bad data')) return `ได้ข้อมูลแต่อ่านไม่ออก (${msg.slice(9)}) ตรวจ baud rate และสาย A/B`;
-  if (msg.startsWith('Exception')) return `สถานีตรวจวัดตอบว่าคำสั่งผิด (${msg})`;
-  return msg;
-}
 
 // ---------- เวลาไทย (UTC+7) ไม่ขึ้นกับเขตเวลาของเครื่องที่เปิดดู หน่วยเป็นวินาทีตั้งแต่ 1970 ----------
 const MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
