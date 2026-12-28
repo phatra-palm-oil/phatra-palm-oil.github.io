@@ -143,58 +143,48 @@ async function request(path, options = {}, bearer) {
 const keep = (s, email) => save({ access: s.access_token, refresh: s.refresh_token, until: Date.now() / 1000 + s.expires_in, email,
   viewer: !!(s.user && s.user.app_metadata && s.user.app_metadata.viewer) });          // ฐานข้อมูลตรวจสิทธิ์เองอีกชั้น ตรงนี้ใช้เลือกข้อความเท่านั้น
 
-// ตำแหน่งของคนที่ล็อกอิน: มือถือและแท็บเล็ตต้องเปิด GPS ไม่งั้นเข้าสู่ระบบไม่ได้ คอมพิวเตอร์และทีวีใช้เท่าที่เบราว์เซอร์ให้ ถ้าไม่ให้ เซิร์ฟเวอร์หาพื้นที่จาก IP
-// เบราว์เซอร์บอกแค่พิกัดกับความคลาดเคลื่อน ไม่บอกว่ามาจากชิป GPS หรือ Wi-Fi จึงตัดสินที่ความคลาดเคลื่อน ปิดตำแหน่งแบบแม่นยำไว้จะคลาดเคลื่อนเป็นกิโลเมตร
+// ---------- เข้าสู่ระบบด้วยการสแกนนิ้ว ใบหน้า หรือ Windows Hello (passkey) ----------
+// กุญแจลับอยู่ในเครื่องที่ลงทะเบียนไว้และใช้ได้หลังสแกนเท่านั้น จึงไม่มีรหัสผ่านให้ยืมกัน (ผู้ใช้ขอ 28 ธ.ค. 2569)   ลายเซ็นตรวจใน Edge Function ชื่อ passkey
 const UA = navigator.userAgent, TOUCH = navigator.maxTouchPoints > 0;
 const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && TOUCH);                                   // iPad แจ้งตัวเองว่าเป็น Mac
-const HANDHELD = IOS || (/Android/.test(UA) ? TOUCH && !/\bTV\b/.test(UA) : /X11; Linux/.test(UA) && matchMedia('(pointer: coarse)').matches);      // Android ที่เปิดแบบเว็บเดสก์ท็อปแจ้งว่าเป็น Linux
-const IN_APP = /\bLine\//.test(UA) ? 'LINE' : /FBA[NV]/.test(UA) ? 'Facebook' : /Instagram/.test(UA) ? 'Instagram' : '';      // เบราว์เซอร์ในแอปแชตมักไม่ให้ตำแหน่งกับเว็บ
-const NEAR = 500;                                // เมตร ต้องตรงกับ public.web_checkin
-class NoSpot extends Error {
-  constructor(why, acc) { super(why); this.why = why; this.acc = acc; }      // why: denied = ไม่อนุญาต, rough = หยาบเกิน, lost = หาไม่ได้
-}
-let spot = null;                                 // ใช้ซ้ำใน 2 นาที เผื่อพิมพ์รหัสผ่านผิด จะได้ไม่ต้องรอหาตำแหน่งใหม่
-async function locate() {
-  if (spot && Date.now() - spot.when < 120000) return spot.at;
-  const at = await new Promise((done, fail) => {
-    const geo = navigator.geolocation;
-    let best = null, good = false, off = false, timer, id;
-    const stop = why => {
-      clearTimeout(timer);
-      if (geo) geo.clearWatch(id);
-      if (best && (best.accuracy <= NEAR || !HANDHELD)) done({ p_lat: best.latitude, p_lon: best.longitude, p_acc: best.accuracy });
-      else if (!HANDHELD) done({});
-      else fail(new NoSpot(best ? 'rough' : why, best && best.accuracy));
-    };
-    const within = seconds => { clearTimeout(timer); timer = setTimeout(stop, seconds * 1000, 'lost'); };
-    if (!geo) return stop('lost');
-    within(!HANDHELD ? 15 : IN_APP ? 20 : 60);   // รวมเวลาที่รอคนกดอนุญาต
-    id = geo.watchPosition(p => {
-      const first = !best;
-      if (first || p.coords.accuracy < best.accuracy) best = p.coords;
-      if (!HANDHELD || best.accuracy <= 50) stop();
-      else if (best.accuracy <= NEAR) { if (!good) { good = true; within(4); } }                              // ใช้ได้แล้ว รออีกนิดเผื่อแม่นขึ้น
-      else if (first) within(25);
-    }, e => {
-      if (e.code === 1) stop('denied');
-      else if (!best && !off) { off = true; within(8); }                                                      // GPS ปิดอยู่หรือยังจับสัญญาณไม่ได้
-    }, { enableHighAccuracy: true, maximumAge: 30000 });
-  });
-  spot = { at, when: Date.now() };
-  return at;
-}
+const HANDHELD = IOS || (/Android/.test(UA) && TOUCH && !/\bTV\b/.test(UA));
+const IN_APP = /\bLine\//.test(UA) ? 'LINE' : /FBA[NV]/.test(UA) ? 'Facebook' : /Instagram/.test(UA) ? 'Instagram' : '';      // เบราว์เซอร์ในแอปแชตเรียกตัวสแกนของเครื่องไม่ได้
+const CAN = !IN_APP && window.PublicKeyCredential ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false) : Promise.resolve(false);
+const pass = body => request('/functions/v1/passkey', { method: 'POST', body: JSON.stringify({ page: PAGE, touch: TOUCH, ...body }) });
+const bytes = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+const text64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
-// ล็อกอินแล้วแจ้งตำแหน่งทันที ฐานข้อมูลให้ดูข้อมูลเฉพาะการล็อกอินที่แจ้งตำแหน่งแล้ว แจ้งไม่สำเร็จจึงไม่นับว่าล็อกอิน
-async function enter(email, password, at) {
+// ขอรหัสสุ่มไว้ก่อนแตะปุ่ม แตะแล้วตัวสแกนจะขึ้นทันที (Safari ยอมให้เรียกเฉพาะตอนที่เพิ่งแตะ)   รหัสใช้ได้ครั้งเดียวใน 5 นาที
+function prepare(ask) {
+  let got, when = 0;
+  const fresh = () => { when = Date.now(); got = pass({ do: 'start', ...ask }); got.catch(() => { when = 0; }); return got; };
+  return { info: fresh(), get: () => Date.now() - when < 240000 ? got : fresh(), fresh };
+}
+// เรียกตัวสแกนของเครื่อง แล้วส่งลายเซ็นไปตรวจ   รหัสสุ่มที่มี user = ลงทะเบียนเครื่อง ไม่มี = เข้าสู่ระบบหรืออนุมัติจออื่น
+async function scan(job, signedNow) {
+  const o = (await job.get()).options, make = !!o.user, publicKey = { ...o, challenge: bytes(o.challenge) };
+  if (make) Object.assign(publicKey, { user: { ...o.user, id: bytes(o.user.id) }, excludeCredentials: o.excludeCredentials.map(x => ({ ...x, id: bytes(x.id) })) });
+  const c = await (make ? navigator.credentials.create({ publicKey }) : navigator.credentials.get({ publicKey })), r = c.response;
+  signedNow();
+  const signed = make ? { attestationObject: text64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] }
+    : { authenticatorData: text64(r.authenticatorData), signature: text64(r.signature), userHandle: r.userHandle ? text64(r.userHandle) : undefined };
+  try { return await pass({ do: 'finish', answer: { id: c.id, rawId: c.id, type: c.type, clientExtensionResults: {}, response: { clientDataJSON: text64(r.clientDataJSON), ...signed } } }); }
+  catch (e) {
+    if (e.status === 404 && PublicKeyCredential.signalUnknownCredential) PublicKeyCredential.signalUnknownCredential({ rpId: o.rpId, credentialId: c.id }).catch(() => {});      // เครื่องถูกยกเลิกแล้ว ให้เลิกเสนอตอนสแกน
+    throw e;
+  }
+}
+const enter = s => { mark(); keep(s, s.email); };
+
+// รหัสผ่านเดิม ใช้ได้ชั่วคราวจนกว่าเจ้าของบัญชีจะลงทะเบียนเครื่องแรก (ฐานข้อมูลตรวจเอง)
+async function enterOld(email, password) {
   const s = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) });
-  try { await request('/rest/v1/rpc/web_checkin', { method: 'POST', body: JSON.stringify({ p_page: PAGE, p_gps: HANDHELD, ...at }) }, s.access_token); }
+  try { await request('/rest/v1/rpc/web_checkin', { method: 'POST', body: JSON.stringify({ p_page: PAGE }) }, s.access_token); }
   catch (e) {
     await request('/auth/v1/logout?scope=local', { method: 'POST' }, s.access_token).catch(() => {});
-    throw e.status === 422 ? new NoSpot('denied') : e;
+    throw e;
   }
-  mark();
-  keep(s, email);
-  navigator.sendBeacon(SUPABASE_URL + '/functions/v1/place');                                                  // ให้เซิร์ฟเวอร์เติมชื่อตำบลในประวัติ ไม่ต้องรอผล
+  enter({ ...s, email });
 }
 export async function logout() {
   const s = session;
@@ -252,7 +242,7 @@ async function alive() {                         // บอกฐานข้อ�
   await beating;
 }
 function tick() {
-  if (document.hidden || !session || invite || demoName != null) return;
+  if (document.hidden || !session || link || demoName != null) return;
   follow();
   if (idle()) return expire();
   mark();
@@ -285,7 +275,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=3')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=4')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -301,7 +291,7 @@ export function chrome(page) {
   const link = (href, name) => h('a', { href: href + q, 'aria-current': page === href ? 'page' : null }, name);
   $('nav').replaceChildren(link('index.html', 'ภาพรวม'), link('log.html', 'Log'), link('problems.html', 'บันทึกปัญหา'));
   if (demoName != null) $('nav').append(h('a', { href: page }, 'ออกจากข้อมูลจำลอง'));
-  else if (loggedIn()) $('nav').append(h('button', { type: 'button', onclick: async () => { await logout(); location.reload(); } }, 'ออกจากระบบ'));
+  else if (loggedIn()) $('nav').append(h('button', { type: 'button', onclick: async () => { memo(sessionStorage, BYE, '1'); await logout(); location.reload(); } }, 'ออกจากระบบ'));
   if (demoName != null) {
     const pick = h('select', { id: 'scene', onchange: e => { location.search = '?demo=' + encodeURIComponent(e.target.value); } },
       api.scenes.map(([k, name]) => h('option', { value: k, selected: k === api.scene }, name)));
@@ -310,109 +300,157 @@ export function chrome(page) {
   }
 }
 
-// ---------- ฟอร์มเข้าสู่ระบบและตั้งรหัสผ่าน ----------
-// ข้อความในหน้าเข้าสู่ระบบและหน้าตั้งรหัสผ่านใช้ภาษาทางการ (ผู้ใช้กำหนด)   \u2060 กันไม่ให้คำถูกตัดคนละบรรทัด
-const ASK = HANDHELD ? 'กรุณาเปิดใช้งาน GPS และเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง มิฉะนั้นจะไม่สามารถเข้า\u2060สู่\u2060ระบบได้'
-  : 'กรุณาเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง';
-function help({ why, acc }) {                    // หาตำแหน่งไม่ได้: บอกว่าต้องเปิดอะไรตรงไหน
-  const real = IOS ? 'Safari' : 'Chrome', IOS_SET = 'การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่งที่ตั้ง';
-  const app = /CriOS/.test(UA) ? 'Chrome' : /EdgiOS/.test(UA) ? 'Edge' : /FxiOS/.test(UA) ? 'Firefox' : IN_APP || 'เว็บไซต์ Safari (Safari Websites)';
-  const steps = (title, ...list) => [h('p', {}, title), h('ol', {}, list.map(x => h('li', {}, x)))];
-  if (IN_APP && why !== 'rough') {
-    const u = new URL(location.href);
-    u.searchParams.set('openExternalBrowser', '1');                                                            // LINE เปิดลิงก์ที่มีตัวนี้ในเบราว์เซอร์ของเครื่อง
-    return [h('p', {}, `ไม่สามารถระบุตำแหน่งผ่านเบราว์เซอร์ภายใน ${IN_APP} ได้ กรุณาเปิดเว็บไซต์นี้ด้วย ${real}`),
-      h('p', {}, IN_APP === 'LINE' ? h('a', { href: u.href }, `เปิดด้วย ${real}`) : `กรุณาแตะเมนูของหน้านี้ แล้วเลือกเปิดด้วย ${real}`)];
-  }
-  if (why === 'rough') return steps(`ตำแหน่งที่ได้รับยังไม่แม่นยำเพียงพอ คลาดเคลื่อนประมาณ ${acc < 1000 ? num(acc) + ' เมตร' : num(acc / 1000, 1) + ' กม.'} (กำหนดไม่เกิน ${NEAR} เมตร)`,
-    IOS ? `ไปที่ ${IOS_SET} > ${app} แล้วเปิดใช้งาน ตำแหน่งที่ตั้งจริง` : 'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือกแบบแม่นยำ',
-    'หากเปิดใช้งานแล้ว กรุณาเปิด Wi-Fi หรือย้ายไปยังบริเวณใกล้หน้าต่าง', 'กดปุ่มด้านล่างอีกครั้ง');
-  if (why === 'denied' && IOS) return [h('p', {}, 'กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ')];
-  if (why === 'denied') return steps('กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ', 'ปัดหน้าจอจากขอบบนลงมา แล้วเปิดใช้งาน ตำแหน่ง (GPS)',
-    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”');
-  return steps('ไม่สามารถระบุตำแหน่งได้', 'เปิดใช้งาน ตำแหน่ง (GPS) และ Wi-Fi ของอุปกรณ์', 'ย้ายไปยังบริเวณใกล้หน้าต่างหรือพื้นที่เปิดโล่ง', 'กดปุ่มด้านล่างอีกครั้ง');
-}
-// Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง จำอีเมลที่พิมพ์ไว้ แล้วบอกสาเหตุในฟอร์มที่วาดใหม่
-const AGAIN = 'krabi-lora-again';
-function retried() {
-  try { const email = sessionStorage.getItem(AGAIN); sessionStorage.removeItem(AGAIN); return email; } catch { return null; }
-}
-// กดปุ่มในฟอร์ม: หาตำแหน่งก่อน แล้วทำ work(ตำแหน่ง) ถ้าไม่สำเร็จ แสดงสาเหตุในกล่อง error
-const submit = (button, error, work, reason) => async e => {
-  const name = button.textContent;
-  e.preventDefault();
-  button.disabled = true;
-  error.replaceChildren();
-  try {
-    button.textContent = 'กำลังระบุตำแหน่ง';
-    const at = await locate();
-    button.textContent = 'กำลังเข้าสู่ระบบ';
-    await work(at);
-  } catch (x) {
-    if (x instanceof NoSpot && x.why === 'denied' && IOS && !IN_APP) {
-      try { sessionStorage.setItem(AGAIN, $('email').value); return location.reload(); } catch { /* จำไม่ได้ก็บอกในหน้าเดิม */ }
+// ---------- หน้าเข้าสู่ระบบ ลงทะเบียนเครื่อง และอนุมัติจออื่น ----------
+// ใช้ภาษาทางการ (ผู้ใช้กำหนด)   #invite=... ลิงก์ลงทะเบียน ใช้ได้เครื่องเดียว   #allow=... มาจาก QR บนจอที่สแกนเองไม่ได้
+const hash = new URLSearchParams(location.hash.slice(1));
+const link = demoName != null ? null : hash.get('invite') ? { token: hash.get('invite') } : hash.get('allow') ? { code: hash.get('allow') } : null;
+addEventListener('hashchange', () => { if (/^#(invite|allow)=/.test(location.hash)) location.reload(); });      // เปิดลิงก์ทับหน้าที่เปิดอยู่
+const leave = () => { history.replaceState(null, '', location.pathname); location.reload(); };
+const draw = (page, ...kids) => { const g = $('gate'); g.dataset.page = page; g.replaceChildren(...kids.flat().filter(Boolean)); };
+const home = name => h('p', {}, h('a', { href: location.pathname, onclick: e => { e.preventDefault(); leave(); } }, name));
+const demoLink = () => h('p', {}, h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง'));
+const plain = (name, onclick) => h('button', { type: 'button', class: 'plain', onclick }, name);
+const ADMIN = 'กรุณาติดต่อผู้ดูแลระบบ';
+
+const FINGER = ['M10 34v-8a14 14 0 0 1 28 0v5', 'M15 39v-13a9 9 0 0 1 18 0v11', 'M20 41v-15a4 4 0 0 1 8 0v13', 'M24 27v15', 'M13 13a18 18 0 0 1 22 0'];
+// กล่องสแกน: แตะที่กล่องหรือปุ่มก็ได้   work(ผล) ทำต่อหลังสแกนผ่าน   say(ข้อผิดพลาด) คืนข้อความที่จะแสดง
+function scanner({ title, note, name, job, work, say }) {
+  const error = h('div', { class: 'error', role: 'alert' }), button = h('button', { type: 'button', class: 'main' }, name);
+  const go = async quiet => {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'กำลังรอการสแกน';
+    error.replaceChildren();
+    try { await work(await scan(job, () => { button.textContent = 'กำลังตรวจสอบ'; })); }
+    catch (e) {
+      if (quiet !== true || e.status != null) error.replaceChildren(say(e));                                  // สแกนอัตโนมัติแล้วเบราว์เซอร์ไม่ยอม หรือกดยกเลิก: รอให้แตะเอง
+      if (e.status != null) job.fresh();                                                                      // รหัสสุ่มถูกใช้ไปแล้ว
+      button.disabled = false;
+      button.textContent = name;
     }
-    button.disabled = false;
-    button.textContent = name;
-    error.replaceChildren(...(x instanceof NoSpot ? help(x) : [reason(x)]));
-  }
-};
+  };
+  button.addEventListener('click', go);
+  const box = h('div', { class: 'scan', onclick: go }, h('svg:svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, FINGER.map(d => h('svg:path', { d }))), h('strong', {}, title), h('span', {}, note));
+  return { go, parts: [box, error, button] };
+}
+// บอกเฉพาะกรณีที่ผู้ใช้แก้ได้เอง ที่เหลือใช้ข้อความกลาง
+const failed = (e, link) => e.status === 410 ? link || 'หมดเวลาแล้ว กรุณาสแกนอีกครั้ง'
+  : e.status === 404 ? 'อุปกรณ์เครื่องนี้ยังไม่ได้ลงทะเบียน หรือถูกยกเลิกแล้ว ' + ADMIN
+  : e.status === 401 ? 'ไม่สามารถยืนยันตัวตนได้ กรุณาสแกนอีกครั้ง'
+  : e.status === 409 ? 'กรุณาเชื่อมต่อโทรศัพท์กับ Wi-Fi หรืออินเทอร์เน็ตเดียวกับอุปกรณ์นั้น แล้วสแกน QR อีกครั้ง'
+  : e.status != null ? trouble(e) : '';
+const NO_SCAN = 'ไม่สามารถสแกนได้ หรือการสแกนถูกยกเลิก หากอุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาลองอีกครั้ง หากยังไม่ได้ลงทะเบียน ' + ADMIN;
+const NO_LOCK = 'กรุณาตั้งค่าการล็อกหน้าจอของอุปกรณ์ (ลายนิ้วมือ ใบหน้า หรือ PIN) และเปิดเว็บไซต์ด้วย Chrome หรือ Safari แล้วลองอีกครั้ง', NO_READER = 'อุปกรณ์เครื่องนี้ยังสแกนนิ้วหรือใบหน้าไม่ได้ ' + NO_LOCK;
 
-// ลิงก์เชิญ (#invite=...): คนดูตั้งรหัสผ่านเอง ผ่าน Edge Function ชื่อ join
-const invite = demoName == null && new URLSearchParams(location.hash.slice(1)).get('invite');
-addEventListener('hashchange', () => { if (location.hash.startsWith('#invite=')) location.reload(); });      // เปิดลิงก์เชิญทับหน้าที่เปิดอยู่
-const join = body => request('/functions/v1/join', { method: 'POST', body: JSON.stringify({ token: invite, ...body }) });
-const leaveInvite = () => { history.replaceState(null, '', location.pathname); location.reload(); };
-async function openInvite() {
-  const dead = 'ลิงก์นี้ถูกใช้งานแล้วหรือเกินกำหนด 7 วัน หากตั้งรหัสผ่านแล้ว กรุณาเข้าสู่ระบบ หากยังไม่ได้ตั้งหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ใหม่';
-  const say = (title, text) => $('gate').replaceChildren(h('h2', {}, title), h('p', {}, text),
-    h('p', {}, h('a', { href: location.pathname, onclick: e => { e.preventDefault(); leaveInvite(); } }, 'ไปหน้าเข้าสู่ระบบ')));
-  $('gate').replaceChildren(h('h2', {}, 'กำลังตรวจสอบลิงก์'));
-  let who;
-  try { who = await join(); }
-  catch (e) {
-    if (e.status !== 410) return say('ไม่สามารถเปิดลิงก์ได้', trouble(e));
-    if (loggedIn() && session.viewer) return leaveInvite();      // ลิงก์ใช้ไปแล้ว แต่เครื่องนี้ล็อกอินอยู่: เข้าหน้าเว็บเลย
-    return say('ลิงก์นี้ไม่สามารถใช้งานได้แล้ว', dead);
-  }
-  const email = h('input', { type: 'email', id: 'email', autocomplete: 'username', value: who.email, readonly: true });
-  const password = h('input', { type: 'password', id: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
-  const show = h('input', { type: 'checkbox', onchange: () => { password.type = show.checked ? 'text' : 'password'; } });
-  const error = h('div', { class: 'error', role: 'alert' }, retried() != null && help({ why: 'denied' })), button = h('button', { class: 'main' }, 'บันทึกรหัสผ่านและเข้าสู่ระบบ');
-  $('gate').replaceChildren(h('h2', {}, 'ตั้งรหัสผ่านเพื่อเข้าใช้งานระบบ'),
-    h('form', { onsubmit: submit(button, error, async at => { await join({ password: password.value }); await enter(who.email, password.value, at); leaveInvite(); },
-      x => x.status === 410 ? dead : x.status === 422 ? 'รหัสผ่านต้องมีความยาว 8 ถึง 72 ตัวอักษร (อักษรไทยไม่เกิน 24 ตัว)' : trouble(x)) },
-    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)'), password,
-    h('label', { class: 'check' }, show, 'แสดงรหัสผ่าน'), h('p', {}, ASK), error, button));
+function outside() {                             // เบราว์เซอร์ในแอปแชต: ให้เปิดในเบราว์เซอร์ของเครื่อง
+  const real = IOS ? 'Safari' : 'Chrome', u = new URL(location.href);
+  u.searchParams.set('openExternalBrowser', '1');                                                              // LINE เปิดลิงก์ที่มีตัวนี้ในเบราว์เซอร์ของเครื่อง
+  draw('outside', h('h2', {}, `กรุณาเปิดเว็บไซต์นี้ด้วย ${real}`), h('p', {}, `เบราว์เซอร์ภายใน ${IN_APP} ไม่รองรับการสแกนนิ้วหรือใบหน้า`),
+    h('p', {}, IN_APP === 'LINE' ? h('a', { href: u.href }, `เปิดด้วย ${real}`) : `กรุณาแตะเมนูของหน้านี้ แล้วเลือกเปิดด้วย ${real}`));
 }
 
-// ยังไม่ล็อกอิน: แสดงหน้าล็อกอินแทนเนื้อหา คืน true ถ้าดูข้อมูลได้แล้ว
+async function openLink() {
+  const dead = link.token ? 'ลิงก์นี้ถูกใช้งานแล้วหรือเกินกำหนด 7 วัน หากอุปกรณ์เครื่องนี้ลงทะเบียนแล้ว กรุณาเข้าสู่ระบบ หากยังไม่ได้ลงทะเบียน กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ใหม่'
+    : 'รหัสนี้ถูกใช้งานแล้วหรือหมดเวลา กรุณาสแกน QR ใหม่จากหน้าจอของอุปกรณ์นั้น';
+  draw('link', h('h2', {}, 'กำลังตรวจสอบ'));
+  const job = prepare(link);
+  let d;
+  try { d = await job.info; }
+  catch (e) {
+    if (e.status === 410 && link.token && loggedIn() && session.viewer) return leave();      // ลิงก์ใช้ไปแล้ว แต่เครื่องนี้เข้าสู่ระบบอยู่: เข้าหน้าเว็บเลย
+    return draw('link', h('h2', {}, e.status === 410 ? 'ไม่สามารถใช้งานได้แล้ว' : e.status === 409 ? 'ยังอนุมัติไม่ได้' : 'ไม่สามารถเปิดลิงก์ได้'), h('p', {}, failed(e, dead)), home('ไปหน้าเข้าสู่ระบบ'));
+  }
+  const able = await CAN, none = h('p', { class: 'error' }, NO_READER, !HANDHELD && link.token && ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน');
+  if (link.code) {
+    return draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
+      h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
+      !able ? none : scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job, say: e => failed(e, dead) || NO_SCAN,
+        work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) }).parts, home('ไม่อนุมัติ'));
+  }
+  draw('link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${d.email}`),
+    h('p', {}, 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),
+    able ? scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'รองรับ Touch ID, Face ID, Windows Hello และการล็อกหน้าจอของ Android', name: 'สแกนเพื่อลงทะเบียน', job, work: s => { enter(s); leave(); },
+      say: e => failed(e, dead) || (e.name === 'InvalidStateError' ? 'อุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาเข้าสู่ระบบได้เลย' : 'ยังไม่ได้ลงทะเบียน กรุณาลองอีกครั้ง หากไม่มีหน้าต่างให้สแกน ' + NO_LOCK) }).parts : none, home('ไปหน้าเข้าสู่ระบบ'));
+}
+
+const AUTO = 'krabi-lora-auto', BYE = 'krabi-lora-bye';
+const memo = (box, key, value) => { try { return value === undefined ? box.getItem(key) : value === null ? box.removeItem(key) : box.setItem(key, value); } catch { return null; } };
+async function login() {
+  if (IN_APP) return outside();
+  draw('login', h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'));
+  const able = await CAN;
+  if (!able && !HANDHELD) return byPhone();
+  if (loggedIn()) return;                        // แท็บอื่นเข้าสู่ระบบไปแล้วระหว่างรอ
+  const job = prepare({}), old = h('p', { hidden: true }, 'ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword));
+  const box = scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'ใช้ได้เฉพาะอุปกรณ์ที่ลงทะเบียนไว้แล้ว', name: 'สแกนนิ้ว / ใบหน้า เพื่อเข้าสู่ระบบ', job, say: e => failed(e) || NO_SCAN,
+    work: s => { enter(s); location.reload(); } });
+  const auto = h('input', { type: 'checkbox', checked: memo(localStorage, AUTO) === '1', onchange: () => memo(localStorage, AUTO, auto.checked ? '1' : null) });
+  draw('login', h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'), able ? [...box.parts, h('p', { class: 'fine' }, 'รองรับ Touch ID, Face ID และ Windows Hello'), h('label', { class: 'check' }, auto, 'สแกนอัตโนมัติเมื่อเปิดหน้านี้')] : h('p', { class: 'error' }, NO_READER),
+    h('p', {}, 'อุปกรณ์เครื่องนี้สแกนไม่ได้: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', byPhone)), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`), demoLink());
+  const left = memo(sessionStorage, BYE);        // เพิ่งกดออกจากระบบ ไม่ต้องสแกนให้เอง
+  memo(sessionStorage, BYE, null);
+  if (able && auto.checked && !left && !document.hidden) box.go(true);
+  old.hidden = !(await job.info.catch(() => ({}))).password;
+}
+
+// ทีวีหรือคอมที่สแกนไม่ได้: ขึ้น QR ให้โทรศัพท์ที่ลงทะเบียนแล้วอนุมัติ ถามผลทุก 3 วินาที ครบ 2 รอบ (10 นาที) แล้วหยุด รอให้กดขอใหม่
+let waiting = 0;
+async function byPhone() {
+  const mine = ++waiting, on = () => mine === waiting && $('gate').dataset.page === 'phone' && !loggedIn(), able = await CAN;
+  const foot = [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, 'ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword)), demoLink()];
+  const show = (...kids) => draw('phone', h('h2', {}, 'เข้าสู่ระบบด้วยโทรศัพท์'), kids, foot);
+  show(h('p', {}, 'กำลังเตรียม QR'));
+  pass({ do: 'start' }).then(d => { if ($('old')) $('old').hidden = !d.password; }, () => {});
+  for (let round = 0; round < 2; round++) {
+    let s;
+    try { s = await pass({ do: 'screen' }); }
+    catch (e) { if (on()) show(h('p', { class: 'error', role: 'alert' }, trouble(e)), h('p', {}, plain('ลองอีกครั้ง', byPhone))); return; }
+    if (!on()) return;
+    show(h('div', { class: 'qr' }, h('svg:svg', { viewBox: `0 0 ${s.qr.size} ${s.qr.size}`, role: 'img', 'aria-label': 'QR สำหรับอนุมัติด้วยโทรศัพท์', 'shape-rendering': 'crispEdges' }, h('svg:path', { d: s.qr.path })),
+      h('ol', {}, h('li', {}, 'ใช้กล้องของโทรศัพท์ที่ลงทะเบียนไว้แล้วและอยู่ในอินเทอร์เน็ตเดียวกัน สแกน QR นี้'), h('li', {}, 'ตรวจสอบว่าหมายเลขบนโทรศัพท์ตรงกับ ', h('strong', { class: 'pin' }, s.pin)), h('li', {}, 'สแกนนิ้วหรือใบหน้าบนโทรศัพท์เพื่ออนุมัติ'))));
+    for (const end = Date.now() + 295000; Date.now() < end;) {
+      await new Promise(done => setTimeout(done, 3000));
+      if (!on()) return;
+      if (document.hidden) continue;
+      const state = await request('/rest/v1/rpc/screen_state', { method: 'POST', body: JSON.stringify({ p_secret: s.secret }) }).catch(() => 'wait');      // เน็ตหลุดชั่วครู่ รอบหน้าลองใหม่
+      if (state === 'go') {
+        try { enter(await pass({ do: 'enter', secret: s.secret })); return location.reload(); }
+        catch (e) { show(h('p', { class: 'error', role: 'alert' }, failed(e, 'หมดเวลาแล้ว กรุณาลองอีกครั้ง')), h('p', {}, plain('แสดง QR ใหม่', byPhone))); return; }
+      }
+      if (state == null) break;
+    }
+  }
+  if (on()) show(h('p', {}, 'QR หมดเวลาแล้ว'), h('p', {}, plain('แสดง QR ใหม่', byPhone)));
+}
+
+function byPassword() {
+  const email = h('input', { type: 'email', name: 'email', id: 'email', autocomplete: 'username', required: true }), password = h('input', { type: 'password', name: 'password', id: 'password', autocomplete: 'current-password', required: true });
+  const error = h('div', { class: 'error', role: 'alert' }), button = h('button', { class: 'main' }, 'เข้าสู่ระบบ');
+  const submit = async e => {
+    e.preventDefault();
+    button.disabled = true;
+    error.replaceChildren();
+    try { await enterOld(email.value.trim(), password.value); location.reload(); }
+    catch (x) {
+      button.disabled = false;
+      error.replaceChildren(x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง หากบัญชีนี้ลงทะเบียนอุปกรณ์แล้ว กรุณาเข้าสู่ระบบด้วยการสแกน'
+        : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x));
+    }
+  };
+  draw('password', h('h2', {}, 'เข้าสู่ระบบด้วยรหัสผ่าน'), h('p', {}, 'สำหรับบัญชีที่ยังไม่ได้ลงทะเบียนอุปกรณ์เท่านั้น'),
+    h('form', { onsubmit: submit }, h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, error, button), h('p', {}, plain('กลับไปเข้าสู่ระบบด้วยการสแกน', login)));
+}
+
+// ยังไม่ล็อกอิน: แสดงหน้าเข้าสู่ระบบแทนเนื้อหา คืน true ถ้าดูข้อมูลได้แล้ว
 export function gate() {
-  const open = demoName != null || (configured && !invite && loggedIn() && session.viewer);
+  const open = demoName != null || (configured && !link && loggedIn() && session.viewer);
   $('main').hidden = !open;
   $('gate').hidden = open;
   if (open) return true;
-  if (!invite && !loggedIn() && $('password')) return false;                                                   // ฟอร์มขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังพิมพ์
-  const demo = h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง');
-  if (!configured) {
-    $('gate').replaceChildren(h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, 'กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
-    return false;
-  }
-  if (invite) { openInvite(); return false; }
-  if (loggedIn()) {
-    $('gate').replaceChildren(h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ กรุณาติดต่อผู้ดูแลระบบ`), h('p', {}, demo));
-    return false;
-  }
-  const typed = retried();
-  const error = h('div', { class: 'error', role: 'alert' }, typed != null && help({ why: 'denied' }));
-  const email = h('input', { type: 'email', name: 'email', id: 'email', autocomplete: 'username', required: true, value: typed });
-  const password = h('input', { type: 'password', name: 'password', id: 'password', autocomplete: 'current-password', required: true });
-  const button = h('button', { class: 'main' }, 'เข้าสู่ระบบ');
-  $('gate').replaceChildren(h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'),
-    h('form', { onsubmit: submit(button, error, async at => { await enter(email.value.trim(), password.value, at); location.reload(); },
-      x => x.status === 400 ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x)) },
-    h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, h('p', {}, ASK), error, button),
-    h('p', {}, 'หากยังไม่มีบัญชีหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
+  if (!configured) draw('off', h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, ADMIN), demoLink());
+  else if (link) { if (IN_APP) outside(); else openLink(); }
+  else if (loggedIn()) draw('no', h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ ${ADMIN}`), demoLink());
+  else if (!/login|phone|password|outside/.test($('gate').dataset.page)) login();                              // หน้าเข้าสู่ระบบขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังทำ
   return false;
 }
 export const trouble = e => e.status === 0
@@ -427,7 +465,7 @@ if (demoName == null) {
   document.addEventListener('visibilitychange', tick);
   addEventListener('pageshow', tick);
   addEventListener('storage', e => {             // แท็บอื่นออกจากระบบ ล็อกอินใหม่ หรือต่ออายุ
-    if (e.key !== STORE || invite) return;
+    if (e.key !== STORE || link) return;
     const s = load();
     if (s && !session) location.reload();
     else if (s) follow();
