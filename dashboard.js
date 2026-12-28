@@ -1,5 +1,5 @@
-import { h, $, api, MEASURES, SENSORS, RANGES, SLOT, STALE, compass, num, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js';
-import { Chart } from './chart.js';
+import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=2';
+import { Chart } from './chart.js?v=2';
 
 let data = null, loadedAt = 0, failed = '', range = '24h', day = null, shownFor = '';
 const now = () => data ? data.now + (performance.now() - loadedAt) / 1000 : Date.now() / 1000;
@@ -14,18 +14,17 @@ const ICON = {
 const icon = k => h('svg:svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ICON[k].map(d => h('svg:path', { d })));
 const WORD = { on: 'ปกติ', off: 'ไม่ตอบ', unknown: 'ไม่ทราบ', wait: 'รอข้อมูล', none: 'ยังไม่เคยติดต่อ' };
 const boardWord = s => s.board === 'on' ? 'ออนไลน์' : s.board === 'off' ? 'ออฟไลน์' : data.ask ? 'รออนุมัติ' : WORD.none;
-const when = (at, t) => `${stamp(at, t)} (${ago(t - at)})`;
-const newest = () => Math.max(0, ...Object.values(data.was || {}).map(x => x[1]));                            // วัดได้จริงล่าสุดเมื่อไร
+const asking = t => `${data.ask[0]} ขอส่งข้อมูลเมื่อ ${stamp(data.ask[1], t)} (${ago(t - data.ask[1])}) ต้องให้ผู้ดูแลอนุมัติก่อน ข้อมูลจึงจะเข้า`;
 
 function chain(s) {
   const got = s.sensors.filter(x => x === 'on').length, known = s.sensors[0] !== 'unknown';
   const node = (cls, state, art, name, word) => h('li', { class: `node ${cls} ${state}` }, h('span', { class: 'art' }, art), h('b', {}, name), h('span', {}, word));
   const link = (state, name) => h('li', { class: 'link ' + state, 'aria-hidden': 'true' }, h('span', {}, name));
   return [
-    node('sensors', !known ? 'unknown' : got === 7 ? 'on' : got ? 'part' : 'off', SENSORS.map((_, i) => h('i', { class: s.sensors[i] }, s.sensors[i] === 'off' ? '×' : '')), 'เซนเซอร์', known ? `ตอบ ${got} จาก 7` : 'ไม่ทราบ'),
+    node('sensors', !known ? 'unknown' : got === 7 ? 'on' : got ? 'part' : 'off', SENSORS.map(([id], i) => h('i', { class: s.sensors[i] }, String(id))), 'เซนเซอร์', known ? `ตอบ ${got} จาก 7` : 'ไม่ทราบ'),
     link(!known ? 'unknown' : got ? 'on' : 'off', 'สาย'),
     node('', s.head, icon('head'), 'สถานีตรวจวัด', WORD[s.head]),
-    link(s.head === 'on' ? 'on' : s.head === 'off' ? 'off' : 'unknown', 'ไร้สาย'),
+    link(s.head === 'on' ? 'on' : s.head === 'off' ? 'off' : 'unknown', 'LoRa'),
     node('', s.board === 'none' ? 'unknown' : s.board, icon('board'), 'เกตเวย์', boardWord(s)),
     link(s.board === 'on' ? 'on' : s.board === 'off' ? 'off' : 'unknown', 'Internet'),
     node('', failed ? 'off' : 'on', icon('web'), 'เว็บ', failed ? 'โหลดไม่ได้' : 'ปกติ'),
@@ -33,18 +32,21 @@ function chain(s) {
 }
 
 function verdict(s, t) {                         // [หัวข้อ, เวลา, คำอธิบาย]
-  const last = data.last, at = newest(), old = at ? `ค่าที่แสดงเป็นค่าเก่า วัดได้ล่าสุด ${when(at, t)}` : 'ยังไม่เคยมีค่าที่วัดได้';
-  const fresh = last && `วัดเมื่อ ${when(last.at, t)}`;
+  const last = data.last, seen = `${stamp(s.seen, t)} (${ago(t - s.seen)})`;
+  const newest = Math.max(0, ...Object.values(data.was || {}).map(x => x[1])), old = newest ? `ค่าที่เห็นเป็นค่าเก่า วัดได้ล่าสุด ${stamp(newest, t)} (${ago(t - newest)})` : 'ยังไม่เคยมีค่าที่วัดได้';
+  const fresh = last && `วัดเมื่อ ${stamp(last.at, t)} (${ago(t - last.at)})`;
+  const names = SENSORS.filter(x => s.lost.includes(x[0])).map(x => `ID ${x[0]} (${x[1]})`).join(', ');
   switch (s.kind) {
-    case 'empty': return data.ask ? ['รอผู้ดูแลระบบอนุมัติเกตเวย์', '', `เกตเวย์ขอส่งข้อมูลเมื่อ ${when(data.ask[1], t)} ข้อมูลจะแสดงหลังได้รับอนุมัติ`]
-      : ['ยังไม่มีข้อมูล', '', 'ระบบยังไม่ได้รับข้อมูลจากเกตเวย์'];
-    case 'board': return ['เกตเวย์ออฟไลน์', old, `เกตเวย์ติดต่อครั้งล่าสุด ${when(s.seen, t)} กรุณาตรวจสอบไฟฟ้าและอินเทอร์เน็ตที่จุดติดตั้งเกตเวย์ หรือแจ้งผู้ดูแลระบบ`];
-    case 'wait': return [last ? 'เกตเวย์กลับมาแล้ว รอข้อมูล' : 'เกตเวย์เชื่อมต่อแล้ว รอข้อมูลรอบแรก', at ? old : '', `ข้อมูลรอบถัดไปเวลา ${clock(Math.ceil(t / SLOT) * SLOT)} น.`];
-    case 'head': return ['สถานีตรวจวัดไม่ตอบ', old, 'เกตเวย์ทำงานอยู่ แต่ไม่ได้รับข้อมูลจากสถานีตรวจวัด อาจเกิดจากไฟฟ้า สายสัญญาณ หรือมีสิ่งบังสัญญาณ กรุณาแจ้งผู้ดูแลระบบ'];
-    case 'nostatus': return ['ได้รับค่าแล้ว แต่ไม่ทราบสถานะเซนเซอร์', fresh, 'สถานะเซนเซอร์จะแสดงเมื่อได้รับข้อมูลรอบถัดไป'];
-    case 'sensors': return last.mode === 0 ? ['สถานีตรวจวัดกำลังเริ่มทำงาน', fresh, 'ปกติใช้เวลาไม่กี่นาที']
-      : [`เซนเซอร์ไม่ตอบ ${s.lost.length} ตัว`, fresh, `${SENSORS.filter(x => s.lost.includes(x[0])).map(x => x[1]).join(', ')} ไม่ตอบ${s.lost.length < SENSORS.length ? ' ค่าของตัวอื่นเป็นปัจจุบัน' : ''}`];
-    default: return ['ทำงานปกติ', fresh, data.headBoot && t - data.headBoot < 3600 ? `สถานีตรวจวัดเพิ่งเปิดเครื่องใหม่เมื่อ ${stamp(data.headBoot, t)}` : ''];
+    case 'empty': return data.ask ? ['เกตเวย์รออนุมัติ', '', 'เกตเวย์ ' + asking(t)]
+      : ['ยังไม่มีข้อมูล', '', 'ยังไม่มีเกตเวย์ติดต่อเข้ามา'];
+    case 'board': return ['เกตเวย์ออฟไลน์', old, `เกตเวย์ติดต่อมาครั้งสุดท้าย ${seen}`];
+    case 'wait': return [last ? 'เกตเวย์กลับมาแล้ว รอข้อมูล' : 'เกตเวย์เชื่อมต่อแล้ว รอข้อมูลรอบแรก', newest ? old : '', `เกตเวย์ติดต่อมาเมื่อ ${seen} จะส่งข้อมูลรอบถัดไปเวลา ${clock(Math.ceil(t / SLOT) * SLOT)} น.`];
+    case 'head': return ['สถานีตรวจวัดไม่ตอบ', old, `เกตเวย์ออนไลน์อยู่ แต่${headMessage(last.msg)}`];
+    case 'nostatus': return ['อ่านค่าได้ แต่ไม่รู้สถานะเซนเซอร์', fresh, 'รอบล่าสุดสถานีตรวจวัดไม่ส่งข้อมูลสถานะมา รอรอบถัดไป'];
+    case 'sensors': return last.mode === 0 ? ['สถานีตรวจวัดกำลังหาเซนเซอร์', fresh, 'สถานีตรวจวัดเพิ่งเริ่มทำงาน ปกติใช้เวลาไม่กี่นาที']
+      : [`เซนเซอร์ไม่ตอบ ${s.lost.length} ตัว`, fresh, `${names} ไม่ตอบสถานีตรวจวัด ค่าของตัวอื่นเป็นปัจจุบัน`];
+    default: return ['ทำงานปกติ', fresh, !last.ok ? `รอบล่าสุดอ่านค่าจากสถานีตรวจวัดพลาด ค่าที่เห็นวัดก่อนส่ง ${last.age} วินาที`
+      : data.headBoot && t - data.headBoot < 3600 ? `สถานีตรวจวัดเพิ่งรีสตาร์ทเมื่อ ${stamp(data.headBoot, t)}` : ''];
   }
 }
 
@@ -75,7 +77,7 @@ function rain(s, t) {
   return h('div', { class: 'cell wide' + (r.now ? '' : ' stale') }, h('h3', {}, 'ฝนวันนี้' + until),
     h('p', { class: 'big' }, num(data.rainDay, 1), data.rainDay == null ? null : h('small', {}, 'mm')),
     h('p', {}, `1 ชั่วโมงล่าสุด ${data.rain1h == null ? 'ไม่มีข้อมูล' : num(data.rain1h, 1) + ' mm'}`),
-    oldNote(r, t) || h('p', { class: 'sub' }, `ฝนสะสม ${num(r.v, 2)} mm`));
+    oldNote(r, t) || h('p', { class: 'sub' }, `ตัวนับสะสม ${num(r.v, 2)} mm`));
 }
 function gas(s, t) {
   const g = ['gas7', 'gas8', 'gas9'].map(k => [MEASURES[k], reading(data, s, k)]), old = g.map(x => x[1]).find(r => !r.now);
@@ -84,22 +86,26 @@ function gas(s, t) {
 }
 
 // ---------- อุปกรณ์ ----------
-const row = (name, value) => value ? h('div', {}, h('dt', {}, name), h('dd', {}, value)) : null;
-const strength = v => v >= -60 ? 'แรง' : v >= -70 ? 'ดี' : v >= -80 ? 'อ่อน' : 'อ่อนมาก';
+const row = (name, value) => value == null ? null : h('div', {}, h('dt', {}, name), h('dd', {}, value));
+const wifi = v => v == null ? 'ไม่ทราบ' : `${v} dBm (${v >= -60 ? 'แรง' : v >= -70 ? 'ดี' : v >= -80 ? 'อ่อน' : 'อ่อนมาก'})`;
 function devices(s, t) {
-  const l = data.last || {}, state = (k, word) => h('span', { class: 'state ' + k }, word), at = newest();
+  const l = data.last || {}, live = s.fresh, state = (k, w) => h('span', { class: 'state ' + k }, w);
   return [
-    h('section', {}, h('h3', {}, 'เกตเวย์'), h('dl', {},
-      row('สถานะ', state(s.board, boardWord(s))), row('ติดต่อล่าสุด', s.seen ? when(s.seen, t) : 'ยังไม่เคย'),
-      row('สัญญาณ WiFi', s.board === 'on' && l.rssi != null ? strength(l.rssi) : null))),
-    h('section', {}, h('h3', {}, 'สถานีตรวจวัด'), h('dl', {},
-      row('สถานะ', state(s.head, s.head === 'on' ? 'ตอบอยู่' : WORD[s.head])), row('ได้ข้อมูลล่าสุด', at ? when(at, t) : 'ยังไม่เคย'),
-      row('เปิดเครื่องล่าสุด', data.headBoot ? when(data.headBoot, t) : null))),
-    h('section', { class: 'seven' }, h('h3', {}, 'เซนเซอร์ 7 ตัว'), h('table', {}, h('thead', {}, h('tr', {}, ['วัด', 'สถานะ', 'ตอบล่าสุด'].map(x => h('th', { scope: 'col' }, x)))),
-      h('tbody', {}, SENSORS.map(([, what], i) => {
-        const k = s.sensors[i], a = l.ages && l.ages[i], at = a > STALE ? l.at - a : a != null || k === 'on' ? l.at : null;
-        return h('tr', {}, h('td', {}, what), h('td', {}, state(k, k === 'on' ? 'ตอบอยู่' : WORD[k])),
-          h('td', {}, !l.at ? '–' : at ? stamp(at, t) : k === 'off' ? 'ยังไม่เคยตอบ' : 'ไม่ทราบ'));
+    h('section', {}, h('h3', {}, 'เกตเวย์ (ESP32)'), h('dl', {},
+      row('สถานะ', state(s.board, boardWord(s))),
+      row('ติดต่อมาล่าสุด', s.seen ? `${stamp(s.seen, t)} (${ago(t - s.seen)})` : 'ยังไม่เคย'),
+      row('เฟิร์มแวร์', l.fw), row('สัญญาณ WiFi', l.at ? wifi(l.rssi) : null))),
+    h('section', {}, h('h3', {}, 'สถานีตรวจวัด (Modbus ID 20)'), h('dl', {},
+      row('สถานะ', state(s.head, WORD[s.head] === 'ปกติ' ? 'ตอบอยู่' : WORD[s.head])),
+      row('ผลรอบล่าสุด', l.at ? headMessage(l.msg) : null), row('อายุค่าตอนส่ง', l.age == null || l.age > STALE ? null : `${l.age} วินาที`),
+      live ? [row('เฟิร์มแวร์', l.headFw == null ? null : String(l.headFw)), row('โหมด', l.mode == null ? null : HEAD_MODE[l.mode] || `ไม่รู้จัก (${l.mode})`),
+        row('สายเซนเซอร์', l.bus ? `${num(l.bus)} baud` : l.sensors == null ? null : 'ยังไม่รู้ baud')].filter(Boolean) : null,
+      row('รีสตาร์ทล่าสุด', data.headBoot ? `${stamp(data.headBoot, t)} (${ago(t - data.headBoot)})` : null))),
+    h('section', { class: 'seven' }, h('h3', {}, 'เซนเซอร์ 7 ตัว'), h('table', {}, h('thead', {}, h('tr', {}, ['ID', 'วัด', 'สถานะ', 'ตอบล่าสุด'].map(x => h('th', { scope: 'col' }, x)))),
+      h('tbody', {}, SENSORS.map(([id, what], i) => {
+        const k = s.sensors[i], a = l.ages && l.ages[i], at = a == null ? null : l.at - a;
+        return h('tr', {}, h('td', {}, String(id)), h('td', {}, what), h('td', {}, state(k, k === 'on' ? 'ตอบอยู่' : WORD[k])),
+          h('td', {}, !l.at ? '–' : at != null ? (k === 'on' ? `${a} วินาทีก่อนส่ง` : stamp(at, t)) : k === 'off' ? 'ยังไม่เคยตอบ' : 'ไม่ทราบ'));
       })))),
   ];
 }
@@ -127,7 +133,7 @@ function draw(hist, r, t) {
     c.el.classList.toggle('full', key === 'kpa');
     c.set({ title: m.name, unit: m.unit, known: key === 'dir' ? hist.wind.avg : null, tag: m.guess ? m.tag || 'ยังไม่ยืนยัน' : '', ...p, t0: hist.t0, step: hist.step, until, series, sim: demoName != null });
   }
-  $('how').textContent = coarse ? `เส้นคือค่าเฉลี่ยทุก ${r.step / 3600} ชั่วโมง แถบจางคือค่าต่ำสุดถึงสูงสุด แถบเทาคือไม่มีข้อมูล`
+  $('how').textContent = coarse ? `เส้นคือค่าเฉลี่ยทุก ${r.step / 3600} ชั่วโมง แถบจางคือค่าต่ำสุดถึงสูงสุด ทิศลมเฉลี่ยแบบเวกเตอร์ เสียงเฉลี่ยแบบพลังงาน แถบเทาคือไม่มีข้อมูล`
     : 'ค่าทุก 5 นาที แถบเทาคือไม่มีข้อมูล';
 }
 async function past(force) {                     // โหลดกราฟเมื่อเปลี่ยนช่วง มีข้อมูลใหม่ หรือขึ้นชั่วโมงใหม่
@@ -148,11 +154,11 @@ async function past(force) {                     // โหลดกราฟเ�
 // ---------- วาดและโหลดซ้ำ ----------
 function paint() {
   if (!data) { put($('verdict'), h('h2', {}, failed ? 'โหลดข้อมูลไม่ได้' : 'กำลังโหลด'), failed ? h('p', {}, failed) : null); return; }
-  const t = now(), s = judge(data, t), [title, time, hint] = verdict(s, t);
+  const t = now(), s = judge(data, t), [title, when, hint] = verdict(s, t);
   $('station').className = 'station ' + ({ ok: 'good', sensors: 'warn', nostatus: 'warn', wait: 'warn' }[s.kind] || 'bad');
-  put($('verdict'), h('h2', {}, title), time ? h('p', { class: 'when' }, time) : null, hint ? h('p', {}, hint) : null,
-    failed ? h('p', { class: 'fail' }, `ข้อมูลที่แสดงเป็นของเวลา ${stamp(data.now, t)} ${failed}`) : null,
-    data.ask && s.kind !== 'empty' ? h('p', { class: 'fail' }, `มีเกตเวย์เครื่องใหม่รอผู้ดูแลระบบอนุมัติ ขอเมื่อ ${when(data.ask[1], t)}`) : null);
+  put($('verdict'), h('h2', {}, title), when ? h('p', { class: 'when' }, when) : null, hint ? h('p', {}, hint) : null,
+    failed ? h('p', { class: 'fail' }, `เว็บโหลดข้อมูลใหม่ไม่ได้ ข้อมูลที่เห็นโหลดเมื่อ ${stamp(data.now, t)} ${failed}`) : null,
+    data.ask && s.kind !== 'empty' ? h('p', { class: 'fail' }, 'เกตเวย์ใหม่ ' + asking(t)) : null);
   put($('chain'), chain(s));
   put($('values'), cell('temp', s, t), cell('rh', s, t), cell('pm25', s, t), cell('pm10', s, t), wind(s, t), rain(s, t), cell('noise', s, t), cell('lux', s, t), cell('kpa', s, t), gas(s, t));
   put($('devices'), devices(s, t));

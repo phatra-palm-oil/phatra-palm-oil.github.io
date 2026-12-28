@@ -1,5 +1,6 @@
-// ส่วนกลางของทุกหน้า: ล็อกอิน, อ่านข้อมูล, เวลาไทย, การตัดสินสถานะ
-// กฎของทุกหน้า (ผู้ใช้กำหนด 28 ธ.ค. 2569): คนดูต้องไม่เห็นข้อมูลทางเทคนิคไม่ว่ากรณีใด เช่น ชื่อระบบเบื้องหลัง รหัสข้อผิดพลาด รุ่นเฟิร์มแวร์ หมายเลขอุปกรณ์ ชื่อหรือที่อยู่เครือข่าย
+// ส่วนกลางของทุกหน้า: ล็อกอิน, อ่านข้อมูลจาก Supabase, เวลาไทย, การตัดสินสถานะ
+// กฎของผู้ใช้ (28 ธ.ค. 2569): ตอนผิดพลาด ติดต่อไม่ได้ หรือทำงานผิดปกติ ให้แจ้งแค่ว่าเกิดอะไรขึ้น ห้ามบอกว่าใช้ระบบ ฐานข้อมูล หรือเซิร์ฟเวอร์อะไร ห้ามแสดงรหัสหรือข้อความดิบ และห้ามบอกวิธีตรวจทางเทคนิค
+// ส่วนการแสดงผลปกติ เช่น รุ่นเฟิร์มแวร์ หมายเลขอุปกรณ์ WiFi, MAC, IP ผู้ใช้ให้คงไว้ ห้ามเอาออก
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 // ---------- สร้างองค์ประกอบหน้าเว็บ (ข้อความใส่เป็นตัวอักษรล้วนเสมอ ไม่แปลเป็น HTML) ----------
@@ -20,8 +21,10 @@ export const $ = id => document.getElementById(id);
 
 // ---------- ค่าที่วัดได้ ----------
 // d = ทศนิยม, id = เซนเซอร์ที่วัด, guess = หน่วยหรือชนิดยังไม่ยืนยันกับเซนเซอร์จริง, tag = ข้อความบนป้าย (ไม่ใส่ = ยังไม่ยืนยัน)
-// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน private.csv_text และ demo.js ที่มาของหน่วยและตัวหารอยู่ใน README ของโปรเจค
-// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบ ต้องตรงกับ private.csv_text
+// ชื่อและหน่วยต้องตรงกับหัวตาราง CSV ใน public.log_csv และ demo.js หน่วยใช้ตามคู่มือของเซนเซอร์ ไม่ใช่ตามเว็บเก่า
+// ฝุ่นเป็น µg/m³ (SN-300BYH-M) ก๊าซเป็น ppm
+// div = ตัวหารตอนแสดงผล ฐานข้อมูลเก็บค่าดิบ ต้องตรงกับ public.log_csv   CO ไม่หาร (27 ธ.ค. 2569) เพราะเกตเวย์ 1.3.4 อ่านตรงตอน DTU เงียบแล้ว และคู่มือตระกูล VMS-3002 ไม่ให้หาร
+// NO2 กับ SO2 หาร 10 ตามที่ผู้ใช้กำหนด 27 ธ.ค. 2569 โดยคาดว่าเป็นรุ่น 20P ยังไม่เห็นป้าย (คู่มือ: 20P หาร 10, 2000P ไม่หาร)
 export const MEASURES = {
   temp:  { name: 'อุณหภูมิ', unit: '°C', d: 1, id: 1 },
   rh:    { name: 'ความชื้น', unit: '%RH', d: 1, id: 1 },
@@ -40,9 +43,22 @@ export const MEASURES = {
 export const SENSORS = [   // เรียงตามบิตของ sensors และลำดับใน ages
   [1, 'อากาศ ฝุ่น เสียง แสง'], [2, 'ความเร็วลม'], [3, 'ทิศลม'], [4, 'ฝน'], [7, 'ก๊าซ CO'], [8, 'ก๊าซ NO2'], [9, 'ก๊าซ SO2'],
 ];
+export const HEAD_MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิมอย่างเดียว'];
 const COMPASS = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
 export const compass = deg => COMPASS[Math.round(deg / 45) % 8];
 export const num = (v, d = 0) => v == null ? '–' : (+v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+export function headMessage(msg) {
+  if (!msg) return 'ไม่มีข้อความ';
+  if (msg === 'OK') return 'อ่านได้ปกติ';
+  if (msg === 'No reply') return 'ไม่มีคำตอบจากสถานีตรวจวัด';
+  if (msg === 'Reading...') return 'กำลังอ่านครั้งแรก';
+  if (msg === 'DTU 9600 OK') return 'อุปกรณ์สื่อสารอยู่ในโหมดตั้งค่า';
+  if (msg === 'DTU set failed') return 'ตั้งค่าอุปกรณ์สื่อสารไม่สำเร็จ';
+  if (msg.startsWith('Bad data')) return 'อ่านข้อมูลจากสถานีตรวจวัดไม่ออก';
+  if (msg.startsWith('Exception')) return 'สถานีตรวจวัดตอบว่าคำสั่งผิด';
+  return 'อ่านไม่สำเร็จ';
+}
 
 // ---------- เวลาไทย (UTC+7) ไม่ขึ้นกับเขตเวลาของเครื่องที่เปิดดู หน่วยเป็นวินาทีตั้งแต่ 1970 ----------
 const MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -93,7 +109,7 @@ export function reading(d, state, key) {
   return { v: null, none: key === 'kpa' && state.fresh && last.temp != null };       // สถานีตรวจวัดรุ่นนี้ไม่มีเซนเซอร์
 }
 
-// ---------- ล็อกอิน ----------
+// ---------- ล็อกอิน (Supabase Auth) ----------
 export const demoName = new URLSearchParams(location.search).get('demo');
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
 const STORE = 'krabi-lora-session';
@@ -249,7 +265,6 @@ const rpc = (name, args = {}) => call('/rest/v1/rpc/' + name, { method: 'POST', 
 const iso = t => new Date(t * 1000).toISOString();
 
 // ---------- อ่านข้อมูล ----------
-const ROW = ['at', 'saved', 'age', 'sensors', ...Object.keys(MEASURES)].join();                              // เฉพาะช่องที่หน้า Log แสดง
 const DIV = Object.entries(MEASURES).filter(([, m]) => m.div).map(([k, m]) => [k, v => v == null ? null : +(v / m.div).toFixed(4)]);
 const live = {
   latest: async () => {
@@ -265,12 +280,12 @@ const live = {
     for (const [k, f] of DIV) for (const s in d[k]) d[k][s] = d[k][s].map(f);
     return d;
   },
-  rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=${ROW}&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
+  rows: async (from, to, limit) => (await call(`/rest/v1/readings?select=*&at=gte.${iso(from)}&at=lt.${iso(to)}&order=at.desc&limit=${limit}`))
     .map(r => ({ ...r, at: epoch(r.at), saved: epoch(r.saved), ...Object.fromEntries(DIV.map(([k, f]) => [k, f(r[k])])) })),
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=2')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -400,8 +415,7 @@ export function gate() {
     h('p', {}, 'หากยังไม่มีบัญชีหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ'), h('p', {}, demo));
   return false;
 }
-export const trouble = e => (e.status === 0 ? 'ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ตของอุปกรณ์แล้วลองอีกครั้ง'
-  : 'ระบบไม่พร้อมใช้งานชั่วคราว กรุณาลองอีกครั้งภายหลัง') + ' หากยังไม่สำเร็จ กรุณาติดต่อผู้ดูแลระบบ';
+export const trouble = e => e.status === 0 ? 'ไม่สามารถเชื่อมต่อได้ กรุณาลองอีกครั้ง' : 'ระบบขัดข้อง กรุณาลองอีกครั้งภายหลัง';
 
 // ---------- เริ่มนับเวลาที่เปิดหน้า ----------
 if (demoName == null) {

@@ -1,11 +1,11 @@
 // ข้อมูลจำลองสำหรับทดสอบหน้าเว็บ สร้างในเบราว์เซอร์ทั้งหมด ไม่อ่านและไม่เขียนฐานข้อมูลจริง
-// การคำนวณ latest, history, csv, problems ทำแบบเดียวกับฟังก์ชันในฐานข้อมูล (ไฟล์ SQL ของโปรเจค)
+// การคำนวณ latest, history, csv, problems ทำแบบเดียวกับฟังก์ชันใน Supabase (ไฟล์ supabase_setup.sql ของโปรเจค)
 const DAY = 86400, TZ = 7 * 3600, SLOT = 300;
 const midnight = t => Math.floor((t + TZ) / DAY) * DAY - TZ;
 const SCENES = [
   ['ok', 'ปกติ'], ['board', 'เกตเวย์ออฟไลน์'], ['head', 'สถานีตรวจวัดไม่ตอบ'], ['sensors', 'เซนเซอร์หาย 2 ตัว'],
-  ['glitch', 'อ่านพลาดรอบล่าสุด'], ['nostatus', 'ไม่ทราบสถานะเซนเซอร์'], ['searching', 'สถานีตรวจวัดกำลังเริ่มทำงาน'],
-  ['reset', 'สถานีตรวจวัดเพิ่งเปิดเครื่องใหม่'], ['backfill', 'อินเทอร์เน็ตขัดข้องแล้วส่งย้อนหลัง'], ['wait', 'เกตเวย์เพิ่งกลับมา'], ['empty', 'รอข้อมูลรอบแรก'], ['never', 'เกตเวย์ยังไม่เคยติดต่อ'],
+  ['glitch', 'อ่านพลาดรอบล่าสุด'], ['nostatus', 'ไม่ได้สถานะเซนเซอร์'], ['searching', 'สถานีตรวจวัดกำลังหาเซนเซอร์'],
+  ['reset', 'สถานีตรวจวัดเพิ่งรีสตาร์ท'], ['backfill', 'เน็ตหลุดแล้วส่งย้อนหลัง'], ['wait', 'เกตเวย์เพิ่งกลับมา'], ['empty', 'รอข้อมูลรอบแรก'], ['never', 'เกตเวย์ยังไม่เคยติดต่อ'],
   ['ask', 'เกตเวย์แรกรออนุมัติ'], ['swap', 'เปลี่ยนเกตเวย์ รออนุมัติ'],
 ];
 const KEYS = ['temp', 'rh', 'kpa', 'noise', 'pm25', 'pm10', 'lux', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'];
@@ -30,6 +30,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
     if ((scene === 'board' || scene === 'swap') && back < 5.2 || scene === 'wait' && back < 7.1 || ['empty', 'never', 'ask'].includes(scene)) continue;
     const row = {
       at, saved: at + 1 + (at / SLOT) % 2, fw: '1.3.1', ok: true, msg: 'OK', age: Math.floor(n(1, 11)), rssi: -58 - Math.floor(n(0, 9)),
+      apSsid: 'WiFi-ตัวอย่าง', apMac: '02:00:00:AA:BB:0' + (back > 20 && back < 26 ? 2 : 1), apIp: '192.168.1.1',
       temp: +(25.4 + 6.2 * Math.max(0, Math.sin((hour - 7.5) / 13 * Math.PI)) - (wet ? 1.8 : 0) + drift + n(-0.15, 0.15, 2)).toFixed(1),
       rh: +Math.min(99, 88 - 24 * sun + (wet ? 9 : 0) - drift * 4 + n(-1, 1, 1)).toFixed(1), kpa: null,
       noise: +(41 + 9 * sun + (wet ? 8 : 0) + n(-3, 4, 1) + (r() < 0.03 ? n(8, 22, 1) : 0)).toFixed(1),
@@ -54,7 +55,7 @@ export function makeRows(scene, now) {           // 31 วัน แถวละ
       if (scene === 'searching') Object.assign(row, NONE, { sensors: 0, headUp: 41, bus: null, mode: 0, headFw: 3, ages: [null, null, null, null, null, null, null] });
     }
     if (back > 50 && back < 51.6) row.rssi = -83 - (at / SLOT) % 5;                     // 2 วันก่อน WiFi อ่อน
-    if (scene === 'backfill' && back > 0.4 && back < 4.3) Object.assign(row, { rssi: null, saved: end - 1400 });
+    if (scene === 'backfill' && back > 0.4 && back < 4.3) Object.assign(row, { rssi: null, apSsid: null, apMac: null, apIp: null, saved: end - 1400 });
     rows.push(row);
   }
   return rows;
@@ -184,17 +185,20 @@ export function problems(rows, from, to, now, boots, notes) {
     }) };
 }
 
-// ไฟล์ที่คนดูโหลดจากเว็บ ต้องตรงกับ private.csv_text(..., false) ในฐานข้อมูล
-const HEAD = ['เวลา (ไทย)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
-  'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO (ppm)', 'ก๊าซ NO2 (ppm)', 'ก๊าซ SO2 (ppm)', 'เซนเซอร์ที่ไม่ตอบ'];
-const NAMES = ['อากาศ ฝุ่น เสียง แสง', 'ความเร็วลม', 'ทิศลม', 'ฝน', 'ก๊าซ CO', 'ก๊าซ NO2', 'ก๊าซ SO2'];             // ตรงกับ SENSORS ใน app.js
+const HEAD = ['เวลา (UTC+7)', 'สถานะ', 'อุณหภูมิ (°C)', 'ความชื้น (%RH)', 'ความกดอากาศ (kPa)', 'เสียง (dB)', 'PM2.5 (ug/m3)', 'PM10 (ug/m3)', 'แสง (lux)',
+  'ความเร็วลม (m/s)', 'ทิศลม (องศา)', 'ฝนสะสม (mm)', 'ก๊าซ CO ID 7 (ppm)', 'ก๊าซ NO2 ID 8 (ppm ค่าดิบหาร 10)', 'ก๊าซ SO2 ID 9 (ppm ค่าดิบหาร 10)',
+  'เซนเซอร์ที่ไม่ตอบ (ID)', 'ผลการอ่านสถานีตรวจวัด', 'อายุค่า (วินาที)', 'WiFi (dBm)', 'เฟิร์มแวร์เกตเวย์', 'สถานีตรวจวัดทำงานมา (วินาที)', 'baud สายเซนเซอร์', 'โหมดสถานีตรวจวัด', 'เฟิร์มแวร์สถานีตรวจวัด',
+  ...[1, 2, 3, 4, 7, 8, 9].map(i => `อายุ ID ${i} (วินาที)`), 'SSID (access point)', 'MAC address (access point)', 'IP (เราเตอร์ที่แจก IP)'];
 export function csv(rows, from, to, head, mark = '') {
-  const v = x => x == null ? '' : String(x);
+  const v = x => x == null ? '' : String(x), MODE = ['กำลังหาเซนเซอร์', 'ถามเซนเซอร์เอง', 'ฟังบอร์ดเดิม'];
   return (head ? '\uFEFF' + HEAD.join(',') + '\r\n' : '') + rows.filter(r => r.at >= from && r.at < to).map(r => [
     new Date((r.at + TZ) * 1000).toISOString().slice(0, 19).replace('T', ' '),
-    mark + (r.age == null || r.age > 60 ? 'สถานีตรวจวัดไม่ตอบ' : r.sensors == null ? 'ไม่ทราบสถานะเซนเซอร์' : (r.sensors & 127) !== 127 ? 'เซนเซอร์ไม่ครบ' : 'ปกติ'),
+    mark + (r.age == null || r.age > 60 ? 'สถานีตรวจวัดไม่ตอบ' : r.sensors == null ? 'ไม่รู้สถานะเซนเซอร์' : (r.sensors & 127) !== 127 ? 'เซนเซอร์ไม่ครบ' : 'ปกติ'),
     ...['temp', 'rh', 'kpa', 'noise', 'pm25', 'pm10', 'lux', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'].map(k => v(r[k])),
-    r.sensors == null ? '' : NAMES.filter((_, i) => !(r.sensors >> i & 1)).join(' / '),
+    r.sensors == null ? '' : [1, 2, 3, 4, 7, 8, 9].filter((_, i) => !(r.sensors >> i & 1)).join(' '),
+    '"' + v(r.msg).replaceAll('"', '""') + '"', v(r.age), v(r.rssi), v(r.fw), v(r.headUp), v(r.bus), r.mode == null ? '' : MODE[r.mode] ?? v(r.mode), v(r.headFw),
+    ...Array.from({ length: 7 }, (_, i) => v(r.ages && r.ages[i])),
+    r.apSsid == null ? '' : '"' + r.apSsid.replaceAll('"', '""') + '"', v(r.apMac), v(r.apIp),
   ].join(',') + '\r\n').join('');
 }
 
@@ -207,7 +211,7 @@ export function makeDemo(name) {
     latest: async () => {
       const r = get(), now = Date.now() / 1000;
       const d = latest(r, now, scene === 'never' || scene === 'ask' ? null : scene === 'empty' || scene === 'wait' ? Math.floor(now) - 40 : r.at(-1).saved);
-      return scene === 'ask' || scene === 'swap' ? { ...d, ask: [null, Math.floor(now) - 25] } : d;
+      return scene === 'ask' || scene === 'swap' ? { ...d, ask: ['Mobility-LoRa-00AA', Math.floor(now) - 25] } : d;
     },
     history: async (from, to, step, rain) => history(get(), from, to, step, rain),
     rows: async (from, to, limit) => get().filter(r => r.at >= from && r.at < to).reverse().slice(0, limit),
