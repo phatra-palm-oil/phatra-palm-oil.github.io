@@ -294,7 +294,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=5')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=6')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -356,7 +356,7 @@ function scanner({ title, note, name, job, work, say }) {
 const failed = (e, link) => e.status === 410 ? link || 'หมดเวลาแล้ว กรุณาสแกนอีกครั้ง'
   : e.status === 404 ? 'อุปกรณ์เครื่องนี้ยังไม่ได้ลงทะเบียน หรือถูกยกเลิกแล้ว ' + ADMIN
   : e.status === 401 ? 'ไม่สามารถยืนยันตัวตนได้ กรุณาสแกนอีกครั้ง'
-  : e.status === 409 ? 'กรุณาเชื่อมต่อโทรศัพท์กับ Wi-Fi หรืออินเทอร์เน็ตเดียวกับอุปกรณ์นั้น แล้วสแกน QR อีกครั้ง'
+  : e.status === 409 ? 'กรุณาเชื่อมต่อโทรศัพท์กับ Wi-Fi หรืออินเทอร์เน็ตเดียวกับอุปกรณ์นั้น แล้วสแกน QR อีกครั้ง'      // ปกติไม่ขึ้น ผู้ใช้ให้ใช้คนละเครือข่ายได้ (private.web_rule.near = false)
   : e.status != null ? trouble(e) : '';
 const NO_SCAN = 'ไม่สามารถสแกนได้ หรือการสแกนถูกยกเลิก หากอุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาลองอีกครั้ง หากยังไม่ได้ลงทะเบียน ' + ADMIN;
 const NO_LOCK = 'กรุณาตั้งค่าการล็อกหน้าจอของอุปกรณ์ (ลายนิ้วมือ ใบหน้า หรือ PIN) และเปิดเว็บไซต์ด้วย Chrome หรือ Safari แล้วลองอีกครั้ง', NO_READER = 'อุปกรณ์เครื่องนี้ยังสแกนนิ้วหรือใบหน้าไม่ได้ ' + NO_LOCK;
@@ -485,7 +485,7 @@ async function byPhone() {
     catch (e) { if (on()) show(h('p', { class: 'error', role: 'alert' }, trouble(e)), h('p', {}, plain('ลองอีกครั้ง', byPhone))); return; }
     if (!on()) return;
     show(h('div', { class: 'qr' }, h('svg:svg', { viewBox: `0 0 ${s.qr.size} ${s.qr.size}`, role: 'img', 'aria-label': 'QR สำหรับอนุมัติด้วยโทรศัพท์', 'shape-rendering': 'crispEdges' }, h('svg:path', { d: s.qr.path })),
-      h('ol', {}, h('li', {}, 'ใช้กล้องของโทรศัพท์ที่ลงทะเบียนไว้แล้วและอยู่ในอินเทอร์เน็ตเดียวกัน สแกน QR นี้'), h('li', {}, 'ตรวจสอบว่าหมายเลขบนโทรศัพท์ตรงกับ ', h('strong', { class: 'pin' }, s.pin)), h('li', {}, 'สแกนนิ้วหรือใบหน้าบนโทรศัพท์เพื่ออนุมัติ'))));
+      h('ol', {}, h('li', {}, 'ใช้กล้องของโทรศัพท์ที่ลงทะเบียนไว้แล้ว สแกน QR นี้'), h('li', {}, 'ตรวจสอบว่าหมายเลขบนโทรศัพท์ตรงกับ ', h('strong', { class: 'pin' }, s.pin)), h('li', {}, 'สแกนนิ้วหรือใบหน้าบนโทรศัพท์เพื่ออนุมัติ'))));
     for (const end = Date.now() + 295000; Date.now() < end;) {
       await new Promise(done => setTimeout(done, 3000));
       if (!on()) return;
