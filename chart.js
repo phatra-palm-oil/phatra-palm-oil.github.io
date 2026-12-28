@@ -1,5 +1,5 @@
 // กราฟ SVG ขนาดเล็ก ทุกกราฟในหน้าใช้แกนเวลาและเส้นชี้ร่วมกัน เลื่อนที่กราฟไหนก็อ่านค่าได้ทุกกราฟ
-import { h, clock, dayMonth, midnight, num, compass, DAY, TZ } from './app.js?v=6';
+import { h, clock, dayMonth, midnight, num, compass, DAY, TZ } from './app.js?v=7';
 
 const all = new Set();
 let cursor = null;                               // เวลาที่กำลังชี้ (วินาที) null = ไม่ได้ชี้

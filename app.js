@@ -161,14 +161,14 @@ function prepare(ask) {
   return { info: fresh(), get: () => Date.now() - when < 240000 ? got : fresh(), fresh };
 }
 // เรียกตัวสแกนของเครื่อง แล้วส่งลายเซ็นไปตรวจ   รหัสสุ่มที่มี user = ลงทะเบียนเครื่อง ไม่มี = เข้าสู่ระบบหรืออนุมัติจออื่น
-async function scan(job, signedNow) {
+async function scan(job, more, signedNow) {
   const o = (await job.get()).options, make = !!o.user, publicKey = { ...o, challenge: bytes(o.challenge) };
   if (make) Object.assign(publicKey, { user: { ...o.user, id: bytes(o.user.id) }, excludeCredentials: o.excludeCredentials.map(x => ({ ...x, id: bytes(x.id) })) });
   const c = await (make ? navigator.credentials.create({ publicKey }) : navigator.credentials.get({ publicKey })), r = c.response;
   signedNow();
   const signed = make ? { attestationObject: text64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] }
     : { authenticatorData: text64(r.authenticatorData), signature: text64(r.signature), userHandle: r.userHandle ? text64(r.userHandle) : undefined };
-  try { return await pass({ do: 'finish', answer: { id: c.id, rawId: c.id, type: c.type, clientExtensionResults: {}, response: { clientDataJSON: text64(r.clientDataJSON), ...signed } } }); }
+  try { return await pass({ do: 'finish', ...more, answer: { id: c.id, rawId: c.id, type: c.type, clientExtensionResults: {}, response: { clientDataJSON: text64(r.clientDataJSON), ...signed } } }); }
   catch (e) {
     if (e.status === 404 && PublicKeyCredential.signalUnknownCredential) PublicKeyCredential.signalUnknownCredential({ rpId: o.rpId, credentialId: c.id }).catch(() => {});      // เครื่องถูกยกเลิกแล้ว ให้เลิกเสนอตอนสแกน
     throw e;
@@ -294,7 +294,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=6')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=7')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -325,7 +325,7 @@ const hash = new URLSearchParams(location.hash.slice(1));
 const link = demoName != null ? null : hash.get('invite') ? { token: hash.get('invite') } : hash.get('allow') ? { code: hash.get('allow') } : null;
 addEventListener('hashchange', () => { if (/^#(invite|allow)=/.test(location.hash)) location.reload(); });      // เปิดลิงก์ทับหน้าที่เปิดอยู่
 const leave = () => { history.replaceState(null, '', location.pathname); location.reload(); };
-const draw = (page, ...kids) => { const g = $('gate'); g.dataset.page = page; g.replaceChildren(...kids.flat().filter(Boolean)); };
+const draw = (page, ...kids) => { const g = $('gate'); g.dataset.page = page; g.replaceChildren(...kids.flat(2).filter(Boolean)); };
 const home = name => h('p', {}, h('a', { href: location.pathname, onclick: e => { e.preventDefault(); leave(); } }, name));
 const demoLink = () => h('p', {}, h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง'));
 const plain = (name, onclick) => h('button', { type: 'button', class: 'plain', onclick }, name);
@@ -333,24 +333,37 @@ const ADMIN = 'กรุณาติดต่อผู้ดูแลระบ�
 
 const FINGER = ['M10 34v-8a14 14 0 0 1 28 0v5', 'M15 39v-13a9 9 0 0 1 18 0v11', 'M20 41v-15a4 4 0 0 1 8 0v13', 'M24 27v15', 'M13 13a18 18 0 0 1 22 0'];
 // กล่องสแกน: แตะที่กล่องหรือปุ่มก็ได้   work(ผล) ทำต่อหลังสแกนผ่าน   say(ข้อผิดพลาด) คืนข้อความที่จะแสดง
-function scanner({ title, note, name, job, work, say }) {
+// first() = สิ่งที่ต้องได้ก่อนสแกน แล้วส่งไปพร้อมลายเซ็น (ตำแหน่งของโทรศัพท์ที่อนุมัติ) ต้องหาให้เสร็จก่อนแตะ เพราะ Safari ยอมให้เรียกตัวสแกนเฉพาะตอนที่เพิ่งแตะ
+function scanner({ title, note, name, job, work, say, first }) {
   const error = h('div', { class: 'error', role: 'alert' }), button = h('button', { type: 'button', class: 'main' }, name);
+  let more = first ? null : {};
+  const tell = e => { error.replaceChildren(...[say(e)].flat()); button.disabled = false; button.textContent = more ? name : AGAIN; };
+  const ready = async () => {
+    button.disabled = true;
+    button.textContent = 'กำลังระบุตำแหน่ง';
+    error.replaceChildren();
+    try { more = await first(); } catch (e) { return tell(e); }
+    button.disabled = false;
+    button.textContent = name;
+  };
   const go = async quiet => {
     if (button.disabled) return;
+    if (!more) return ready();
     button.disabled = true;
     button.textContent = 'กำลังรอการสแกน';
     error.replaceChildren();
-    try { await work(await scan(job, () => { button.textContent = 'กำลังตรวจสอบ'; })); }
+    try { await work(await scan(job, more, () => { button.textContent = 'กำลังตรวจสอบ'; })); }
     catch (e) {
-      if (quiet !== true || e.status != null) error.replaceChildren(say(e));                                  // สแกนอัตโนมัติแล้วเบราว์เซอร์ไม่ยอม หรือกดยกเลิก: รอให้แตะเอง
+      if (e.status === 422) more = null;                                                                      // ระบบไม่รับตำแหน่งที่ส่งไป ต้องหาใหม่
       if (e.status != null) job.fresh();                                                                      // รหัสสุ่มถูกใช้ไปแล้ว
+      if (quiet !== true || e.status != null) return tell(e);                                                 // สแกนอัตโนมัติแล้วเบราว์เซอร์ไม่ยอม หรือกดยกเลิก: รอให้แตะเอง
       button.disabled = false;
       button.textContent = name;
     }
   };
   button.addEventListener('click', go);
   const box = h('div', { class: 'scan', onclick: go }, h('svg:svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, FINGER.map(d => h('svg:path', { d }))), h('strong', {}, title), h('span', {}, note));
-  return { go, parts: [box, error, button] };
+  return { go, ready, tell, parts: [box, error, button] };
 }
 // บอกเฉพาะกรณีที่ผู้ใช้แก้ได้เอง ที่เหลือใช้ข้อความกลาง
 const failed = (e, link) => e.status === 410 ? link || 'หมดเวลาแล้ว กรุณาสแกนอีกครั้ง'
@@ -365,24 +378,24 @@ const NO_LOCK = 'กรุณาตั้งค่าการล็อกหน
 // สแกนผ่านแล้วต้องแจ้งตำแหน่งภายใน 5 นาที ฐานข้อมูลให้ดูข้อมูลเฉพาะการเข้าสู่ระบบที่แจ้งตำแหน่งแล้ว   \u2060 กันไม่ให้คำถูกตัดคนละบรรทัด
 const ASK = HANDHELD ? 'กรุณาเปิดใช้งาน GPS และเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง มิฉะนั้นจะไม่สามารถเข้า\u2060สู่\u2060ระบบได้'
   : 'กรุณาเลือก “อนุญาต” เมื่อเบราว์เซอร์ขอเข้าถึงตำแหน่ง';
-function help({ why, acc }) {                    // หาตำแหน่งไม่ได้: บอกว่าต้องเปิดอะไรตรงไหน
+function help({ why, acc }, act = 'เข้าสู่ระบบ') {      // หาตำแหน่งไม่ได้: บอกว่าต้องเปิดอะไรตรงไหน   act = กำลังจะทำอะไร
   const IOS_SET = 'การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > บริการหาตำแหน่งที่ตั้ง';
   const app = /CriOS/.test(UA) ? 'Chrome' : /EdgiOS/.test(UA) ? 'Edge' : /FxiOS/.test(UA) ? 'Firefox' : 'เว็บไซต์ Safari (Safari Websites)';
   const steps = (title, ...list) => [h('p', {}, title), h('ol', {}, list.map(x => h('li', {}, x)))];
   if (why === 'rough') return steps(`ตำแหน่งที่ได้รับยังไม่แม่นยำเพียงพอ คลาดเคลื่อนประมาณ ${acc < 1000 ? num(acc) + ' เมตร' : num(acc / 1000, 1) + ' กม.'} (กำหนดไม่เกิน ${NEAR} เมตร)`,
     IOS ? `ไปที่ ${IOS_SET} > ${app} แล้วเปิดใช้งาน ตำแหน่งที่ตั้งจริง` : 'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือกแบบแม่นยำ',
     'หากเปิดใช้งานแล้ว กรุณาเปิด Wi-Fi หรือย้ายไปยังบริเวณใกล้หน้าต่าง', 'กดปุ่มด้านล่างอีกครั้ง');
-  if (why === 'denied' && IOS) return [h('p', {}, 'กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ')];
-  if (why === 'denied') return steps('กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อนเข้าสู่ระบบ', 'ปัดหน้าจอจากขอบบนลงมา แล้วเปิดใช้งาน ตำแหน่ง (GPS)',
-    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”');
+  if (why === 'denied' && IOS) return [h('p', {}, 'กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อน' + act)];
+  if (why === 'denied') return steps('กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อน' + act, 'ปัดหน้าจอจากขอบบนลงมา แล้วเปิดใช้งาน ตำแหน่ง (GPS)',
+    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', act === 'อนุมัติ' ? 'โหลดหน้านี้ใหม่ แล้วเลือก “อนุญาต”' : 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”');
   return steps('ไม่สามารถระบุตำแหน่งได้', 'เปิดใช้งาน ตำแหน่ง (GPS) และ Wi-Fi ของอุปกรณ์', 'ย้ายไปยังบริเวณใกล้หน้าต่างหรือพื้นที่เปิดโล่ง', 'กดปุ่มด้านล่างอีกครั้ง');
 }
 // จำการสแกนที่ผ่านแล้วไว้ในแท็บนี้ โหลดหน้าใหม่แล้วไม่ต้องสแกนซ้ำ   was = ของที่จำไว้ก่อนโหลดหน้าใหม่ รอให้กดเอง
-const WAIT = 'krabi-lora-wait', TOO_LATE = 'หมดเวลาแล้ว กรุณาเข้าสู่ระบบอีกครั้ง';
+const WAIT = 'krabi-lora-wait', DENIED = 'krabi-lora-denied', AGAIN = 'ระบุตำแหน่งอีกครั้ง', TOO_LATE = 'หมดเวลาแล้ว กรุณาเข้าสู่ระบบอีกครั้ง';
 const held = () => { const w = JSON.parse(memo(sessionStorage, WAIT) || 'null'); return w && Date.now() - w.at < 290000 ? w : null; };
 function arrive(s, was) {
   const at = was ? was.at : Date.now(), hold = x => memo(sessionStorage, WAIT, x && JSON.stringify({ s, at, ...x }));
-  const error = h('div', { class: 'error', role: 'alert' }), button = h('button', { type: 'button', class: 'main' }, 'ระบุตำแหน่งอีกครั้ง');
+  const error = h('div', { class: 'error', role: 'alert' }), button = h('button', { type: 'button', class: 'main' }, AGAIN);
   const go = async () => {
     button.disabled = true;
     button.textContent = 'กำลังระบุตำแหน่ง';
@@ -407,7 +420,7 @@ function arrive(s, was) {
         if (held()) return location.reload();
       }
       button.disabled = false;
-      button.textContent = 'ระบุตำแหน่งอีกครั้ง';
+      button.textContent = AGAIN;
       error.replaceChildren(...(x instanceof NoSpot ? help(x) : [trouble(x)]));
     }
   };
@@ -437,11 +450,22 @@ async function openLink() {
     return draw('link', h('h2', {}, e.status === 410 ? 'ไม่สามารถใช้งานได้แล้ว' : e.status === 409 ? 'ยังอนุมัติไม่ได้' : 'ไม่สามารถเปิดลิงก์ได้'), h('p', {}, failed(e, dead)), home('ไปหน้าเข้าสู่ระบบ'));
   }
   const able = await CAN, none = h('p', { class: 'error' }, NO_READER, !HANDHELD && link.token && ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน');
-  if (link.code) {
-    return draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
+  if (link.code) {                               // ตำแหน่งของโทรศัพท์เก็บไว้เทียบกับตำแหน่งของจอ (ผู้ใช้ขอ 28 ธ.ค. 2569)
+    const refused = memo(sessionStorage, DENIED) === link.code;
+    memo(sessionStorage, DENIED, null);
+    const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job,
+      first: () => locate().then(x => ({ gps: HANDHELD, lat: x.p_lat, lon: x.p_lon, acc: x.p_acc }), e => {
+        if (e.why === 'denied' && IOS) memo(sessionStorage, DENIED, link.code);                                // Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง
+        if (memo(sessionStorage, DENIED)) location.reload();
+        throw e;
+      }),
+      say: e => e instanceof NoSpot ? help(e, 'อนุมัติ') : e.status === 422 ? help({ why: 'denied' }, 'อนุมัติ') : failed(e, dead) || NO_SCAN,
+      work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) });
+    draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
       h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
-      !able ? none : scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job, say: e => failed(e, dead) || NO_SCAN,
-        work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) }).parts, home('ไม่อนุมัติ'));
+      box ? [h('p', {}, ASK.replace('เข้า\u2060สู่\u2060ระบบ', 'อนุมัติ\u2060')), box.parts] : none, home('ไม่อนุมัติ'));
+    if (box) refused ? box.tell(new NoSpot('denied')) : box.ready();
+    return;
   }
   draw('link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${d.email}`),
     h('p', {}, 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),

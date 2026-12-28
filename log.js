@@ -1,4 +1,4 @@
-import { h, $, api, MEASURES, SENSORS, SLOT, STALE, num, headMessage, clock, stamp, dayMonth, fullDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=6';
+import { h, $, api, MEASURES, SENSORS, SLOT, STALE, num, headMessage, clock, stamp, dayMonth, fullDay, isoDay, fromIsoDay, midnight, DAY, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=7';
 
 const PAGE = 288;                                // แสดงครั้งละ 1 วัน
 const COLS = ['temp', 'rh', 'pm25', 'pm10', 'noise', 'lux', 'kpa', 'wind', 'dir', 'rain', 'gas7', 'gas8', 'gas9'];
