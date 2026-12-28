@@ -294,7 +294,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=8')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=9')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -387,7 +387,7 @@ function help({ why, acc }, act = 'เข้าสู่ระบบ') {      //
     'หากเปิดใช้งานแล้ว กรุณาเปิด Wi-Fi หรือย้ายไปยังบริเวณใกล้หน้าต่าง', 'กดปุ่มด้านล่างอีกครั้ง');
   if (why === 'denied' && IOS) return [h('p', {}, 'กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อน' + act)];
   if (why === 'denied') return steps('กรุณาอนุญาตให้เข้าถึงตำแหน่งก่อน' + act, 'ปัดหน้าจอจากขอบบนลงมา แล้วเปิดใช้งาน ตำแหน่ง (GPS)',
-    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', act === 'อนุมัติ' ? 'โหลดหน้านี้ใหม่ แล้วเลือก “อนุญาต”' : 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”');
+    'แตะไอคอนด้านหน้าช่องที่อยู่เว็บไซต์ > สิทธิ์ > ตำแหน่ง แล้วเลือก “อนุญาต” แบบแม่นยำ', act === 'เข้าสู่ระบบ' ? 'โหลดหน้านี้ใหม่ เข้าสู่ระบบอีกครั้ง แล้วเลือก “อนุญาต”' : 'โหลดหน้านี้ใหม่ แล้วเลือก “อนุญาต”');
   return steps('ไม่สามารถระบุตำแหน่งได้', 'เปิดใช้งาน ตำแหน่ง (GPS) และ Wi-Fi ของอุปกรณ์', 'ย้ายไปยังบริเวณใกล้หน้าต่างหรือพื้นที่เปิดโล่ง', 'กดปุ่มด้านล่างอีกครั้ง');
 }
 // จำการสแกนที่ผ่านแล้วไว้ในแท็บนี้ โหลดหน้าใหม่แล้วไม่ต้องสแกนซ้ำ   was = ของที่จำไว้ก่อนโหลดหน้าใหม่ รอให้กดเอง
@@ -449,39 +449,56 @@ async function openLink() {
     if (e.status === 410 && link.token && loggedIn() && session.viewer) return leave();      // ลิงก์ใช้ไปแล้ว แต่เครื่องนี้เข้าสู่ระบบอยู่: เข้าหน้าเว็บเลย
     return draw('link', h('h2', {}, e.status === 410 ? 'ไม่สามารถใช้งานได้แล้ว' : e.status === 409 ? 'ยังอนุมัติไม่ได้' : 'ไม่สามารถเปิดลิงก์ได้'), h('p', {}, failed(e, dead)), home('ไปหน้าเข้าสู่ระบบ'));
   }
-  return link.token ? enrol(job, d.email, dead) : approve(job, d, dead);
+  return d.email ? enrol(job, d, dead) : approve(job, d, dead);
 }
-// อนุมัติให้จออื่นเข้าสู่ระบบ ต้องได้ตำแหน่งของโทรศัพท์ก่อน เก็บไว้เทียบกับตำแหน่งของจอ (ผู้ใช้ขอ 28 ธ.ค. 2569)
-async function approve(job, d, dead) {
-  const able = await CAN, refused = memo(sessionStorage, DENIED) === link.code;
+// คนที่ให้จออื่นเข้าสู่ระบบต้องแจ้งตำแหน่งก่อนสแกน เก็บไว้เทียบกับตำแหน่งของจอ (ผู้ใช้ขอ 28 ธ.ค. 2569)   act = อนุมัติ หรือ ลงทะเบียน
+function vouch(act) {
+  const refused = memo(sessionStorage, DENIED) === link.code;
   memo(sessionStorage, DENIED, null);
-  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job,
-    first: () => locate().then(x => ({ gps: HANDHELD, lat: x.p_lat, lon: x.p_lon, acc: x.p_acc }), e => {
+  return {
+    ask: h('p', {}, ASK.replace('เข้า\u2060สู่\u2060ระบบ', act.replace('ลง', 'ลง\u2060') + '\u2060')),
+    first: () => locate().then(x => {
+      if (!(x.p_acc <= NEAR)) throw new NoSpot('rough', x.p_acc);                                            // คอมให้ตำแหน่งหยาบหรือไม่ให้เลย
+      return { gps: HANDHELD, lat: x.p_lat, lon: x.p_lon, acc: x.p_acc };
+    }, e => {
       if (e.why === 'denied' && IOS) memo(sessionStorage, DENIED, link.code);                                // Safari ไม่ถามตำแหน่งซ้ำจนกว่าจะโหลดหน้าใหม่ จึงโหลดให้เอง
       if (memo(sessionStorage, DENIED)) location.reload();
       throw e;
     }),
-    say: e => e instanceof NoSpot ? help(e, 'อนุมัติ') : e.status === 422 ? help({ why: 'denied' }, 'อนุมัติ') : failed(e, dead) || NO_SCAN,
+    say: e => !(e instanceof NoSpot || e.status === 422) ? null : HANDHELD ? help(e instanceof NoSpot ? e : { why: 'denied' }, act)
+      : 'อุปกรณ์เครื่องนี้ระบุตำแหน่งได้ไม่แม่นยำเพียงพอ กรุณาสแกน QR ด้วยโทรศัพท์แทน',
+    start: box => refused ? box.tell(new NoSpot('denied')) : box.ready(),
+  };
+}
+// อนุมัติให้จออื่นเข้าสู่ระบบ
+async function approve(job, d, dead) {
+  const able = await CAN, near = vouch('อนุมัติ');
+  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'อุปกรณ์นั้นจะเข้าสู่ระบบในชื่อบัญชีของท่าน', name: 'สแกนเพื่ออนุมัติ', job, first: near.first, say: e => near.say(e) || failed(e, dead) || NO_SCAN,
     work: () => draw('link', h('h2', {}, 'อนุมัติแล้ว'), h('p', {}, 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที'), home('ไปหน้าหลัก')) });
   draw('link', h('h2', {}, 'อนุมัติให้อุปกรณ์อื่นเข้าสู่ระบบ'), h('p', {}, `อุปกรณ์: ${d.name}`), h('p', { class: 'pin' }, d.pin),
     h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น และอนุมัติเฉพาะอุปกรณ์ที่ท่านกำลังใช้งานอยู่'),
-    box ? [h('p', {}, ASK.replace('เข้า\u2060สู่\u2060ระบบ', 'อนุมัติ\u2060')), box.parts] : h('p', { class: 'error' }, NO_READER), home('ไม่อนุมัติ'));
-  if (box) refused ? box.tell(new NoSpot('denied')) : box.ready();
+    box ? [near.ask, box.parts] : h('p', { class: 'error' }, NO_READER), home('ไม่อนุมัติ'));
+  if (box) near.start(box);
 }
-// ลงทะเบียนเครื่องนี้ มาจากลิงก์เชิญ หรือมาจากการใส่รหัสผ่านเดิมถูก (old) ซึ่งข้ามไม่ได้ เพราะฐานข้อมูลไม่ให้การเข้าด้วยรหัสผ่านเห็นข้อมูล
-async function enrol(job, email, dead, old) {
-  const able = await CAN;
-  draw(old ? 'enrol' : 'link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${email}`),
-    h('p', {}, old ? 'กรุณาลงทะเบียนการสแกนนิ้วหรือใบหน้าก่อนเข้าใช้งาน หลังจากนี้ท่านจะเข้าสู่ระบบด้วยการสแกนบนอุปกรณ์เครื่องนี้เท่านั้น และรหัสผ่านเดิมจะใช้ไม่ได้อีก'
-      : 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),
-    able ? scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'รองรับ Touch ID, Face ID, Windows Hello และการล็อกหน้าจอของ Android', name: 'สแกนเพื่อลงทะเบียน', job, work: s => arrive(s),
-      say: e => failed(e, dead) || (e.name === 'InvalidStateError' ? 'อุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาเข้าสู่ระบบได้เลย' : 'ยังไม่ได้ลงทะเบียน กรุณาลองอีกครั้ง หากไม่มีหน้าต่างให้สแกน ' + NO_LOCK) }).parts
-      : h('p', { class: 'error' }, NO_READER, !HANDHELD && ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน'), home(old ? 'ยกเลิก' : 'ไปหน้าเข้าสู่ระบบ'));
+// ลงทะเบียนเครื่องนี้ มาจาก 3 ทาง: ลิงก์เชิญ, QR บนจอที่ใส่รหัสผ่านเดิมแล้ว (มี d.pin ลงทะเบียนเสร็จจอนั้นเป็นฝ่ายเข้าเว็บ) หรือใส่รหัสผ่านเดิมบนเครื่องนี้เอง (join)
+// สองทางหลังข้ามไม่ได้ เพราะฐานข้อมูลไม่ให้การเข้าด้วยรหัสผ่านเห็นข้อมูล
+async function enrol(job, d, dead, join) {
+  const able = await CAN, near = d.pin && vouch('ลงทะเบียน'), forced = join || d.pin;
+  const box = able && scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'รองรับ Touch ID, Face ID, Windows Hello และการล็อกหน้าจอของ Android', name: 'สแกนเพื่อลงทะเบียน', job, first: near && near.first,
+    work: r => d.pin ? draw('link', h('h2', {}, 'ลงทะเบียนแล้ว'), h('p', {}, r.allowed ? 'อุปกรณ์นั้นจะเข้าสู่ระบบภายในไม่กี่วินาที' : 'กรุณาสแกน QR บนหน้าจอของอุปกรณ์นั้นอีกครั้งเพื่ออนุมัติ'),
+      h('p', {}, 'ครั้งต่อไปท่านสามารถเข้าสู่ระบบบนอุปกรณ์เครื่องนี้ได้ด้วยการสแกน'), home('ไปหน้าหลัก')) : arrive(r),
+    say: e => (near && near.say(e)) || failed(e, dead) || (e.name === 'InvalidStateError' ? 'อุปกรณ์เครื่องนี้ลงทะเบียนไว้แล้ว กรุณาเข้าสู่ระบบได้เลย' : 'ยังไม่ได้ลงทะเบียน กรุณาลองอีกครั้ง หากไม่มีหน้าต่างให้สแกน ' + NO_LOCK) });
+  draw(join ? 'enrol' : 'link', h('h2', {}, 'ลงทะเบียนอุปกรณ์เครื่องนี้'), h('p', {}, `บัญชี: ${d.email}`),
+    d.pin && [h('p', {}, `อุปกรณ์ที่รอเข้าสู่ระบบ: ${d.name}`), h('p', { class: 'pin' }, d.pin), h('p', {}, 'กรุณาตรวจสอบว่าหมายเลขนี้ตรงกับหน้าจอของอุปกรณ์นั้น เมื่อลงทะเบียนแล้ว อุปกรณ์นั้นจะเข้าสู่ระบบทันที')],
+    h('p', {}, forced ? FORCED : 'เมื่อลงทะเบียนแล้ว ท่านจะเข้าสู่ระบบด้วยการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้แทนรหัสผ่าน ลิงก์นี้ใช้ลงทะเบียนได้เพียงเครื่องเดียว'),
+    box ? [near && near.ask, box.parts] : h('p', { class: 'error' }, NO_READER, !HANDHELD && (d.pin ? ' หรือสแกน QR ด้วยโทรศัพท์แทน' : ' หรือเปิดลิงก์นี้บนโทรศัพท์ของท่าน')),
+    join && !HANDHELD && h('p', {}, plain('ลงทะเบียนด้วยโทรศัพท์แทน', () => byPhone(join))), home(forced ? 'ยกเลิก' : 'ไปหน้าเข้าสู่ระบบ'));
+  if (box && near) near.start(box);
 }
+const FORCED = 'กรุณาลงทะเบียนการสแกนนิ้วหรือใบหน้าก่อนเข้าใช้งาน หลังจากนี้ท่านจะเข้าสู่ระบบด้วยการสแกน และรหัสผ่านเดิมจะใช้ไม่ได้อีก';
+const enrolHere = join => enrol(prepare({ token: join.token }), join, TOO_LATE, join);
 
-// คนที่ยังใช้รหัสผ่านเดิม: เครื่องที่สแกนไม่ได้ลงทะเบียนไม่ได้ จึงไม่มีช่องให้ใส่รหัสผ่าน
-const unlisted = able => able ? ['ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword)]
-  : 'หากยังไม่ได้ลงทะเบียนอุปกรณ์ กรุณาเปิดเว็บไซต์นี้บนโทรศัพท์ของท่าน แล้วเข้าสู่ระบบด้วยรหัสผ่านเดิมเพื่อลงทะเบียน';
+const unlisted = () => ['ยังไม่ได้ลงทะเบียนอุปกรณ์: ', plain('เข้าสู่ระบบด้วยรหัสผ่าน', byPassword)];      // คนที่ยังใช้รหัสผ่านเดิม
 const AUTO = 'krabi-lora-auto', BYE = 'krabi-lora-bye';
 const memo = (box, key, value) => { try { return value === undefined ? box.getItem(key) : value === null ? box.removeItem(key) : box.setItem(key, value); } catch { return null; } };
 async function login() {
@@ -492,12 +509,12 @@ async function login() {
   const able = await CAN;
   if (!able && !HANDHELD) return byPhone();
   if (loggedIn()) return;                        // แท็บอื่นเข้าสู่ระบบไปแล้วระหว่างรอ
-  const job = prepare({}), old = h('p', { hidden: true }, unlisted(able));
+  const job = prepare({}), old = h('p', { hidden: true }, unlisted());
   const box = scanner({ title: 'แตะเพื่อสแกนนิ้วหรือใบหน้า', note: 'ใช้ได้เฉพาะอุปกรณ์ที่ลงทะเบียนไว้แล้ว', name: 'สแกนนิ้ว / ใบหน้า เพื่อเข้าสู่ระบบ', job, say: e => failed(e) || NO_SCAN,
     work: s => arrive(s) });
   const auto = h('input', { type: 'checkbox', checked: memo(localStorage, AUTO) === '1', onchange: () => memo(localStorage, AUTO, auto.checked ? '1' : null) });
   draw('login', h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'), able ? [...box.parts, h('p', { class: 'fine' }, 'รองรับ Touch ID, Face ID และ Windows Hello'), h('label', { class: 'check' }, auto, 'สแกนอัตโนมัติเมื่อเปิดหน้านี้')] : h('p', { class: 'error' }, NO_READER),
-    h('p', {}, 'อุปกรณ์เครื่องนี้สแกนไม่ได้: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', byPhone)), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`), demoLink());
+    h('p', {}, 'อุปกรณ์เครื่องนี้สแกนไม่ได้: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', () => byPhone())), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`), demoLink());
   const left = memo(sessionStorage, BYE);        // เพิ่งกดออกจากระบบ ไม่ต้องสแกนให้เอง
   memo(sessionStorage, BYE, null);
   if (able && auto.checked && !left && !document.hidden) box.go(true);
@@ -505,20 +522,28 @@ async function login() {
 }
 
 // ทีวีหรือคอมที่สแกนไม่ได้: ขึ้น QR ให้โทรศัพท์ที่ลงทะเบียนแล้วอนุมัติ ถามผลทุก 3 วินาที ครบ 2 รอบ (10 นาที) แล้วหยุด รอให้กดขอใหม่
+// join = ใส่รหัสผ่านเดิมบนจอนี้แล้ว QR จึงให้โทรศัพท์ที่ยังไม่ได้ลงทะเบียน เสร็จแล้วจอนี้เข้าเว็บให้เอง (ผู้ใช้ขอ 28 ธ.ค. 2569)
 let waiting = 0;
-async function byPhone() {
+async function byPhone(join) {
   const mine = ++waiting, on = () => mine === waiting && $('gate').dataset.page === 'phone' && !loggedIn(), able = await CAN;
-  const foot = [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, unlisted(able)), demoLink()];
-  const show = (...kids) => draw('phone', h('h2', {}, 'เข้าสู่ระบบด้วยโทรศัพท์'), kids, foot);
+  const again = name => h('p', {}, plain(name, () => byPhone(join)));
+  const foot = join ? [able && h('p', {}, plain('ลงทะเบียน Windows Hello หรือ Touch ID บนอุปกรณ์เครื่องนี้แทน', () => enrolHere(join))), home('ยกเลิก')]
+    : [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, unlisted()), demoLink()];
+  const show = (...kids) => draw('phone', join ? [h('h2', {}, 'ลงทะเบียนการสแกนนิ้วหรือใบหน้า'), h('p', {}, `บัญชี: ${join.email}`), h('p', {}, FORCED)] : h('h2', {}, 'เข้าสู่ระบบด้วยโทรศัพท์'), kids, foot);
   show(h('p', {}, 'กำลังเตรียม QR'));
-  pass({ do: 'start' }).then(d => { if ($('old')) $('old').hidden = !d.password; }, () => {});
+  if (!join) pass({ do: 'start' }).then(d => { if ($('old')) $('old').hidden = !d.password; }, () => {});
   for (let round = 0; round < 2; round++) {
     let s;
-    try { s = await pass({ do: 'screen' }); }
-    catch (e) { if (on()) show(h('p', { class: 'error', role: 'alert' }, trouble(e)), h('p', {}, plain('ลองอีกครั้ง', byPhone))); return; }
+    try { s = await pass({ do: 'screen', ...(join && { token: join.token }) }); }
+    catch (e) {
+      if (!on()) return;
+      if (join && e.status === 410) return byPhone();                                                          // ลงทะเบียนไปแล้วแต่จอนี้ยังไม่ได้เข้า หรือหมดเวลา: ใช้ QR แบบปกติ
+      return show(h('p', { class: 'error', role: 'alert' }, trouble(e)), again('ลองอีกครั้ง'));
+    }
     if (!on()) return;
-    show(h('div', { class: 'qr' }, h('svg:svg', { viewBox: `0 0 ${s.qr.size} ${s.qr.size}`, role: 'img', 'aria-label': 'QR สำหรับอนุมัติด้วยโทรศัพท์', 'shape-rendering': 'crispEdges' }, h('svg:path', { d: s.qr.path })),
-      h('ol', {}, h('li', {}, 'ใช้กล้องของโทรศัพท์ที่ลงทะเบียนไว้แล้ว สแกน QR นี้'), h('li', {}, 'ตรวจสอบว่าหมายเลขบนโทรศัพท์ตรงกับ ', h('strong', { class: 'pin' }, s.pin)), h('li', {}, 'สแกนนิ้วหรือใบหน้าบนโทรศัพท์เพื่ออนุมัติ'))));
+    show(h('div', { class: 'qr' }, h('svg:svg', { viewBox: `0 0 ${s.qr.size} ${s.qr.size}`, role: 'img', 'aria-label': join ? 'QR สำหรับลงทะเบียนด้วยโทรศัพท์' : 'QR สำหรับอนุมัติด้วยโทรศัพท์', 'shape-rendering': 'crispEdges' }, h('svg:path', { d: s.qr.path })),
+      h('ol', {}, h('li', {}, join ? 'ใช้กล้องของโทรศัพท์ท่าน สแกน QR นี้' : 'ใช้กล้องของโทรศัพท์ที่ลงทะเบียนไว้แล้ว สแกน QR นี้'), h('li', {}, 'ตรวจสอบว่าหมายเลขบนโทรศัพท์ตรงกับ ', h('strong', { class: 'pin' }, s.pin)),
+        h('li', {}, join ? 'ลงทะเบียน Face ID, Touch ID หรือการล็อกหน้าจอบนโทรศัพท์ แล้วหน้านี้จะเข้าสู่ระบบเอง' : 'สแกนนิ้วหรือใบหน้าบนโทรศัพท์เพื่ออนุมัติ'))));
     for (const end = Date.now() + 295000; Date.now() < end;) {
       await new Promise(done => setTimeout(done, 3000));
       if (!on()) return;
@@ -526,12 +551,12 @@ async function byPhone() {
       const state = await request('/rest/v1/rpc/screen_state', { method: 'POST', body: JSON.stringify({ p_secret: s.secret }) }).catch(() => 'wait');      // เน็ตหลุดชั่วครู่ รอบหน้าลองใหม่
       if (state === 'go') {
         try { return arrive(await pass({ do: 'enter', secret: s.secret })); }
-        catch (e) { show(h('p', { class: 'error', role: 'alert' }, failed(e, 'หมดเวลาแล้ว กรุณาลองอีกครั้ง')), h('p', {}, plain('แสดง QR ใหม่', byPhone))); return; }
+        catch (e) { return show(h('p', { class: 'error', role: 'alert' }, failed(e, 'หมดเวลาแล้ว กรุณาลองอีกครั้ง')), again('แสดง QR ใหม่')); }
       }
       if (state == null) break;
     }
   }
-  if (on()) show(h('p', {}, 'QR หมดเวลาแล้ว'), h('p', {}, plain('แสดง QR ใหม่', byPhone)));
+  if (on()) show(h('p', {}, 'QR หมดเวลาแล้ว'), again('แสดง QR ใหม่'));
 }
 
 function byPassword() {
@@ -541,13 +566,13 @@ function byPassword() {
     e.preventDefault();
     button.disabled = true;
     error.replaceChildren();
-    try {                                        // รหัสผ่านถูกแล้วต้องลงทะเบียนเครื่องนี้ทันที (ผู้ใช้กำหนด 28 ธ.ค. 2569) ลงทะเบียนแล้วรหัสผ่านเดิมใช้ไม่ได้อีก
+    try {                                        // รหัสผ่านถูกแล้วต้องลงทะเบียนทันที (ผู้ใช้กำหนด 28 ธ.ค. 2569) ลงทะเบียนแล้วรหัสผ่านเดิมใช้ไม่ได้อีก
       const s = await request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: email.value.trim(), password: password.value }) });
       const token = await request('/rest/v1/rpc/scan_claim', { method: 'POST', body: '{}' }, s.access_token);
       request('/auth/v1/logout?scope=local', { method: 'POST' }, s.access_token).catch(() => {});             // ใช้แค่ขอลงทะเบียน ดูข้อมูลไม่ได้
       if (!token) throw new ApiError(403, 'ไม่ได้รับเชิญ');
-      const job = prepare({ token });
-      await enrol(job, (await job.info).email, TOO_LATE, true);
+      const join = { token, email: email.value.trim() };
+      await (HANDHELD && await CAN ? enrolHere(join) : byPhone(join));                                         // คอมให้ใช้โทรศัพท์ลงทะเบียนเป็นหลัก เพราะโทรศัพท์อนุมัติเครื่องอื่นได้ด้วย
     }
     catch (x) {
       button.disabled = false;
@@ -555,8 +580,7 @@ function byPassword() {
         : x.status === 403 ? 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล ' + ADMIN : x.status === 429 ? 'มีการพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง' : trouble(x));
     }
   };
-  draw('password', h('h2', {}, 'เข้าสู่ระบบด้วยรหัสผ่าน'), h('p', {}, 'สำหรับบัญชีที่ยังไม่ได้ลงทะเบียนอุปกรณ์เท่านั้น เมื่อเข้าสู่ระบบแล้ว ต้องลงทะเบียนการสแกนนิ้วหรือใบหน้าบนอุปกรณ์เครื่องนี้ทันที'),
-    !HANDHELD && h('p', {}, 'แนะนำให้ทำบนโทรศัพท์ เพราะโทรศัพท์ที่ลงทะเบียนแล้วใช้อนุมัติอุปกรณ์อื่นได้'),
+  draw('password', h('h2', {}, 'เข้าสู่ระบบด้วยรหัสผ่าน'), h('p', {}, `สำหรับบัญชีที่ยังไม่ได้ลงทะเบียนอุปกรณ์เท่านั้น เมื่อเข้าสู่ระบบแล้ว ต้องลงทะเบียนการสแกนนิ้วหรือใบหน้า${HANDHELD ? 'บนอุปกรณ์เครื่องนี้ทันที' : 'ทันที กรุณาเตรียมโทรศัพท์ของท่านไว้'}`),
     h('form', { onsubmit: submit }, h('label', { for: 'email' }, 'อีเมล'), email, h('label', { for: 'password' }, 'รหัสผ่าน'), password, error, button), h('p', {}, plain('กลับไปเข้าสู่ระบบด้วยการสแกน', login)));
 }
 
