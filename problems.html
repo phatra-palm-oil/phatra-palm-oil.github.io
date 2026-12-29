@@ -10,13 +10,14 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/anuphan-thai.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
-<script type="module" src="problems.js?v=11"></script>
+<script type="module" src="problems.js?v=12"></script>
 </head>
 <body>
 <header><h1>ภัทร ปาล์มออยล์</h1><nav id="nav" aria-label="หน้า"></nav></header>
 <section id="gate" class="gate" hidden></section>
 <main id="main" class="logpage" hidden>
-  <h2>บันทึกปัญหา</h2>
+  <h2 class="views"><a id="to-log" href="#">บันทึกปัญหา</a><a id="to-manual" href="#manual">คู่มือ</a></h2>
+  <section id="book">
   <div class="tools">
     <div id="quick" class="pick" role="group" aria-label="ช่วงวันที่"></div>
     <label>ตั้งแต่ <input id="from" type="date"></label>
@@ -25,6 +26,8 @@
   <p id="status" role="status"></p>
   <div id="events"></div>
   <p class="how">1 รอบคือ 5 นาที รอบที่มีปัญหาห่างกันไม่เกิน 1 ชั่วโมงนับเป็นเหตุการณ์เดียวกัน WiFi อ่อนนับเมื่อต่ำกว่า -80 dBm 3 รอบขึ้นไป</p>
+  </section>
+  <section id="manual" class="manual" hidden></section>
 </main>
 <footer><p>เกตเวย์ส่งข้อมูลทุก 5 นาที เวลาทั้งหมดเป็นเวลาไทย (UTC+7)</p></footer>
 <noscript>หน้านี้ต้องเปิดใช้ JavaScript</noscript>

@@ -1,35 +1,12 @@
-import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=11';
-import { Chart } from './chart.js?v=11';
+import { h, $, api, MEASURES, SENSORS, HEAD_MODE, RANGES, SLOT, STALE, compass, num, headMessage, clock, stamp, ago, judge, reading, WORD, chain, demoName, chrome, gate, trouble, loggedIn } from './app.js?v=12';
+import { Chart } from './chart.js?v=12';
 
 let data = null, loadedAt = 0, failed = '', range = '24h', day = null, shownFor = '';
 const now = () => data ? data.now + (performance.now() - loadedAt) / 1000 : Date.now() / 1000;
 const put = (el, ...kids) => { const t = h('div', {}, ...kids); if (t.innerHTML !== el.innerHTML) el.replaceChildren(...t.childNodes); };   // วาดใหม่เฉพาะเมื่อเปลี่ยน
 
-// ---------- เส้นทางข้อมูล: เซนเซอร์ -> สถานีตรวจวัด -> เกตเวย์ -> เว็บ ขาดตรงไหนเห็นตรงนั้น ----------
-const ICON = {
-  head: ['M7 6h10M6 9.5h12M6 13h12M7 16.5h10', 'M12 16.5V22M9 22h6', 'M9 3h6'],
-  board: ['M7 7h10v10H7z', 'M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3'],
-  web: ['M3 5h18v14H3z', 'M3 9h18', 'M7 16v-3M11 16v-5M15 16v-2'],
-};
-const icon = k => h('svg:svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ICON[k].map(d => h('svg:path', { d })));
-const WORD = { on: 'ปกติ', off: 'ไม่ตอบ', unknown: 'ไม่ทราบ', wait: 'รอข้อมูล', none: 'ยังไม่เคยติดต่อ' };
 const boardWord = s => s.board === 'on' ? 'ออนไลน์' : s.board === 'off' ? 'ออฟไลน์' : data.ask ? 'รออนุมัติ' : WORD.none;
 const asking = t => `${data.ask[0]} ขอส่งข้อมูลเมื่อ ${stamp(data.ask[1], t)} (${ago(t - data.ask[1])}) ต้องให้ผู้ดูแลอนุมัติก่อน ข้อมูลจึงจะเข้า`;
-
-function chain(s) {
-  const got = s.sensors.filter(x => x === 'on').length, known = s.sensors[0] !== 'unknown';
-  const node = (cls, state, art, name, word) => h('li', { class: `node ${cls} ${state}` }, h('span', { class: 'art' }, art), h('b', {}, name), h('span', {}, word));
-  const link = (state, name) => h('li', { class: 'link ' + state, 'aria-hidden': 'true' }, h('span', {}, name));
-  return [
-    node('sensors', !known ? 'unknown' : got === 7 ? 'on' : got ? 'part' : 'off', SENSORS.map(([id], i) => h('i', { class: s.sensors[i] }, String(id))), 'เซนเซอร์', known ? `ตอบ ${got} จาก 7` : 'ไม่ทราบ'),
-    link(!known ? 'unknown' : got ? 'on' : 'off', 'สาย'),
-    node('', s.head, icon('head'), 'สถานีตรวจวัด', WORD[s.head]),
-    link(s.head === 'on' ? 'on' : s.head === 'off' ? 'off' : 'unknown', 'LoRa'),
-    node('', s.board === 'none' ? 'unknown' : s.board, icon('board'), 'เกตเวย์', boardWord(s)),
-    link(s.board === 'on' ? 'on' : s.board === 'off' ? 'off' : 'unknown', 'Internet'),
-    node('', failed ? 'off' : 'on', icon('web'), 'เว็บ', failed ? 'โหลดไม่ได้' : 'ปกติ'),
-  ];
-}
 
 function verdict(s, t) {                         // [หัวข้อ, เวลา, คำอธิบาย]
   const last = data.last, seen = `${stamp(s.seen, t)} (${ago(t - s.seen)})`;
@@ -159,7 +136,7 @@ function paint() {
   put($('verdict'), h('h2', {}, title), when ? h('p', { class: 'when' }, when) : null, hint ? h('p', {}, hint) : null,
     failed ? h('p', { class: 'fail' }, `เว็บโหลดข้อมูลใหม่ไม่ได้ ข้อมูลที่เห็นโหลดเมื่อ ${stamp(data.now, t)} ${failed}`) : null,
     data.ask && s.kind !== 'empty' ? h('p', { class: 'fail' }, 'เกตเวย์ใหม่ ' + asking(t)) : null);
-  put($('chain'), chain(s));
+  put($('chain'), chain(s, boardWord(s), failed));
   put($('values'), cell('temp', s, t), cell('rh', s, t), cell('pm25', s, t), cell('pm10', s, t), wind(s, t), rain(s, t), cell('noise', s, t), cell('lux', s, t), cell('kpa', s, t), gas(s, t));
   put($('devices'), devices(s, t));
 }

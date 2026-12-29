@@ -109,6 +109,29 @@ export function reading(d, state, key) {
   return { v: null, none: key === 'kpa' && state.fresh && last.temp != null };       // สถานีตรวจวัดรุ่นนี้ไม่มีเซนเซอร์
 }
 
+// ---------- เส้นทางข้อมูล: เซนเซอร์ -> สถานีตรวจวัด -> เกตเวย์ -> เว็บ ขาดตรงไหนเห็นตรงนั้น (หน้าภาพรวมและคู่มือใช้ร่วมกัน) ----------
+const ICON = {
+  head: ['M7 6h10M6 9.5h12M6 13h12M7 16.5h10', 'M12 16.5V22M9 22h6', 'M9 3h6'],
+  board: ['M7 7h10v10H7z', 'M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3'],
+  web: ['M3 5h18v14H3z', 'M3 9h18', 'M7 16v-3M11 16v-5M15 16v-2'],
+};
+const icon = k => h('svg:svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ICON[k].map(d => h('svg:path', { d })));
+export const WORD = { on: 'ปกติ', off: 'ไม่ตอบ', unknown: 'ไม่ทราบ', wait: 'รอข้อมูล', none: 'ยังไม่เคยติดต่อ' };
+export function chain(s, board, failed) {
+  const got = s.sensors.filter(x => x === 'on').length, known = s.sensors[0] !== 'unknown';
+  const node = (cls, state, art, name, word) => h('li', { class: `node ${cls} ${state}` }, h('span', { class: 'art' }, art), h('b', {}, name), h('span', {}, word));
+  const link = (state, name) => h('li', { class: 'link ' + state, 'aria-hidden': 'true' }, h('span', {}, name));
+  return [
+    node('sensors', !known ? 'unknown' : got === 7 ? 'on' : got ? 'part' : 'off', SENSORS.map(([id], i) => h('i', { class: s.sensors[i] }, String(id))), 'เซนเซอร์', known ? `ตอบ ${got} จาก 7` : 'ไม่ทราบ'),
+    link(!known ? 'unknown' : got ? 'on' : 'off', 'สาย'),
+    node('', s.head, icon('head'), 'สถานีตรวจวัด', WORD[s.head]),
+    link(s.head === 'on' ? 'on' : s.head === 'off' ? 'off' : 'unknown', 'LoRa'),
+    node('', s.board === 'none' ? 'unknown' : s.board, icon('board'), 'เกตเวย์', board),
+    link(s.board === 'on' ? 'on' : s.board === 'off' ? 'off' : 'unknown', 'Internet'),
+    node('', failed ? 'off' : 'on', icon('web'), 'เว็บ', failed ? 'โหลดไม่ได้' : 'ปกติ'),
+  ];
+}
+
 // ---------- ล็อกอิน (Supabase Auth) ----------
 export const demoName = new URLSearchParams(location.search).get('demo');
 export const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -294,7 +317,7 @@ const live = {
   csv: (from, to, head) => rpc('log_csv', { p_from: iso(from), p_to: iso(to), p_head: head }),
   problems: (from, to) => rpc('problems', { p_from: iso(from), p_to: iso(to) }),
 };
-export const api = demoName != null ? (await import('./demo.js?v=11')).makeDemo(demoName) : live;
+export const api = demoName != null ? (await import('./demo.js?v=12')).makeDemo(demoName) : live;
 
 // ช่วงเวลาของกราฟ: ความกว้างช่องและช่วงรวมฝน (วินาที)
 export const RANGES = {
@@ -309,7 +332,7 @@ export function chrome(page) {
   const q = demoName != null ? '?demo=' + encodeURIComponent(demoName) : '';
   const link = (href, name) => h('a', { href: href + q, 'aria-current': page === href ? 'page' : null }, name);
   $('nav').replaceChildren(link('index.html', 'ภาพรวม'), link('log.html', 'Log'), link('problems.html', 'บันทึกปัญหา'));
-  if (demoName != null) $('nav').append(h('a', { href: page }, 'ออกจากข้อมูลจำลอง'));
+  if (demoName != null) $('nav').append(h('a', { href: 'problems.html#manual' }, 'ออกจากข้อมูลจำลอง'));      // ตัวอย่างเปิดมาจากคู่มือ จึงกลับไปที่คู่มือ
   else if (loggedIn()) $('nav').append(h('button', { type: 'button', onclick: async () => { memo(sessionStorage, BYE, '1'); await logout(); location.reload(); } }, 'ออกจากระบบ'));
   if (demoName != null) {
     const pick = h('select', { id: 'scene', onchange: e => { location.search = '?demo=' + encodeURIComponent(e.target.value); } },
@@ -327,7 +350,6 @@ addEventListener('hashchange', () => { if (/^#(invite|allow)=/.test(location.has
 const leave = () => { history.replaceState(null, '', location.pathname); location.reload(); };
 const draw = (page, ...kids) => { const g = $('gate'); g.dataset.page = page; g.replaceChildren(...kids.flat(2).filter(Boolean)); };
 const home = name => h('p', {}, h('a', { href: location.pathname, onclick: e => { e.preventDefault(); leave(); } }, name));
-const demoLink = () => h('p', {}, h('a', { href: '?demo=ok' }, 'ดูตัวอย่างด้วยข้อมูลจำลอง'));
 const plain = (name, onclick) => h('button', { type: 'button', class: 'plain', onclick }, name);
 const ADMIN = 'กรุณาติดต่อผู้ดูแลระบบ';
 
@@ -514,7 +536,7 @@ async function login() {
     work: s => arrive(s) });
   const auto = h('input', { type: 'checkbox', checked: memo(localStorage, AUTO) === '1', onchange: () => memo(localStorage, AUTO, auto.checked ? '1' : null) });
   draw('login', h('h2', {}, 'เข้าสู่ระบบเพื่อดูข้อมูล'), able ? [...box.parts, h('p', { class: 'fine' }, 'รองรับ Touch ID, Face ID และ Windows Hello'), h('label', { class: 'check' }, auto, 'สแกนอัตโนมัติเมื่อเปิดหน้านี้')] : h('p', { class: 'error' }, NO_READER),
-    h('p', {}, 'ถ้าอุปกรณ์นี้ไม่ได้ลงทะเบียน: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', () => byPhone())), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`), demoLink());
+    h('p', {}, 'ถ้าอุปกรณ์นี้ไม่ได้ลงทะเบียน: ', plain('ใช้โทรศัพท์ที่ลงทะเบียนแล้ว', () => byPhone())), old, h('p', {}, `หากต้องการลงทะเบียนอุปกรณ์ ${ADMIN}`));
   const left = memo(sessionStorage, BYE);        // เพิ่งกดออกจากระบบ ไม่ต้องสแกนให้เอง
   memo(sessionStorage, BYE, null);
   if (able && auto.checked && !left && !document.hidden) box.go(true);
@@ -528,7 +550,7 @@ async function byPhone(join) {
   const mine = ++waiting, on = () => mine === waiting && $('gate').dataset.page === 'phone' && !loggedIn(), able = await CAN;
   const again = name => h('p', {}, plain(name, () => byPhone(join)));
   const foot = join ? [able && h('p', {}, plain('ลงทะเบียน Windows Hello หรือ Touch ID บนอุปกรณ์เครื่องนี้แทน', () => enrolHere(join))), home('ยกเลิก')]
-    : [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, unlisted()), demoLink()];
+    : [able && h('p', {}, plain('กลับไปสแกนบนอุปกรณ์เครื่องนี้', login)), h('p', { hidden: true, id: 'old' }, unlisted())];
   const show = (...kids) => draw('phone', join ? [h('h2', {}, 'ลงทะเบียนการสแกนนิ้วหรือใบหน้า'), h('p', {}, `บัญชี: ${join.email}`), h('p', {}, FORCED)] : h('h2', {}, 'เข้าสู่ระบบด้วยโทรศัพท์'), kids, foot);
   show(h('p', {}, 'กำลังเตรียม QR'));
   if (!join) pass({ do: 'start' }).then(d => { if ($('old')) $('old').hidden = !d.password; }, () => {});
@@ -590,9 +612,9 @@ export function gate() {
   $('main').hidden = !open;
   $('gate').hidden = open;
   if (open) { memo(sessionStorage, WAIT, null); return true; }
-  if (!configured) draw('off', h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, ADMIN), demoLink());
+  if (!configured) draw('off', h('h2', {}, 'ระบบยังไม่พร้อมใช้งาน'), h('p', {}, ADMIN));
   else if (link) { if (IN_APP) outside(); else openLink(); }
-  else if (loggedIn()) draw('no', h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ ${ADMIN}`), demoLink());
+  else if (loggedIn()) draw('no', h('h2', {}, 'บัญชีนี้ยังไม่ได้รับสิทธิ์เข้าถึงข้อมูล'), h('p', {}, `บัญชี ${who()} ยังไม่ได้รับสิทธิ์ ${ADMIN}`));
   else if (!/login|phone|password|enrol|place|outside/.test($('gate').dataset.page)) login();                              // หน้าเข้าสู่ระบบขึ้นอยู่แล้ว ไม่วาดทับสิ่งที่กำลังทำ
   return false;
 }
